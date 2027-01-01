@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>中考数学 · 十年真题</title>
+<link rel="stylesheet" href="app.css">
+</head><body>
+<header><div class="logo"><i>∠</i> 中考数学</div><input type="search" id="q" placeholder="搜索题干、考点、地区、题号　⌘ K" aria-label="搜索真题">
+<nav><button id="db">题库</button><button id="auto">快速组卷</button><button class="blue" id="basket">讲义夹　<b id="total">0</b></button></nav></header>
+<main><aside><div class="minor">知识目录</div><div id="chapters"></div><div class="spacer"></div><div class="minor" id="state">本机存储</div></aside>
+<section id="center">
+<div class="filters"><div class="row"><select id="cat" aria-label="考点"></select><select id="yr" aria-label="年份"></select><select id="kind" aria-label="题型"><option value="">题型</option><option>选择题</option><option>填空题</option><option>解答题</option></select></div>
+<div class="row"><select id="level" aria-label="难度"></select><select id="sort" aria-label="排序"><option value="value">价值优先</option><option value="asc">从易到难</option><option value="year">最新真题</option></select><button id="favOnly">收藏</button><button id="multi">多选</button></div>
+<div class="row counter"><span id="found">全部真题</span><label><input id="verified" type="checkbox" checked> 资料齐全</label><button class="quiet" id="reset">重置</button></div></div>
+<div id="results"></div><footer><button id="prev">上一页</button><span id="pages"></span><button id="next">下一页</button></footer></section>
+<section id="right"><div class="bar"><button id="back">列表</button><span id="where"></span><button id="star">收藏</button><button id="edit">编辑</button></div>
+<article id="paper"></article><footer><button id="up">上一题</button><button id="down">下一题</button><button id="same">同类题</button><button class="blue" id="add">加入讲义</button></footer></section>
+</main>
+<dialog id="library"><div class="row"><div class="logo"><i>∠</i> 中考数学</div><button id="closeDb">关闭</button></div>
+<div class="intro"><small>2017 — 2026　/　教师选题</small><h1>打开你的十年真题库</h1>
+<p>首次使用，选择已下载的 <b>4.0 教师版主包</b>，自动只取中考真题。无需解压，也不用下载配图上下册。</p>
+<button id="pick" class="blue large">打开题库 ZIP</button>
+<p id="progress" role="status"></p></div>
+<div class="box"><b>从 GitHub 取回题库</b><p>登录有权限的账号，<a href="https://github.com/haleyjen/math-data/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">下载私库 ZIP ↗</a>，再点上方按钮打开。部分资料缺图或缺解析时，默认只显示资料齐全的题目。</p></div>
+<p class="note">题目和个人修改保存在这台设备的浏览器中。请在个人设备使用，清理浏览器数据前请备份。</p><div class="row manage"><button id="backup">导出个人备份</button><button id="restore">恢复备份</button><button id="remove">移除本机题库</button></div></dialog>
+<dialog id="folder"><div class="row"><h2>讲义夹</h2><button id="closeBag">返回选题</button></div><input id="heading" value="中考数学精选练习" aria-label="讲义名称"><div id="picked"></div><p class="note" id="bagInfo"></p><div class="row"><button id="empty">清空</button><button id="student" class="blue">学生版 Word</button><button id="teacher">教师版 Word</button></div></dialog>
+<dialog id="build"><h2>快速组卷</h2><p>从当前筛选结果中选题。同类题优先挑一道，保留讲义夹中已有的题目。</p><div class="row" id="counts"></div><p class="note">基础 1–2 星 · 中档 3 星 · 提高 4–5 星</p><div class="row"><button id="cancelBuild">取消</button><button id="assemble" class="blue">加入讲义夹</button></div></dialog>
+<input id="file" type="file" accept=".zip" hidden><input id="load" type="file" accept=".json" hidden>
+<div id="toast" role="status" hidden></div>
+<script src="core.js"></script><script src="word.js"></script><script src="app.js"></script>
+</body></html>

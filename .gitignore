@@ -1,0 +1,11 @@
+.netlify/
+*.zip
+*.json
+data/
+catalog/
+*.docx
+*.png
+*.jpg
+*.pdf
+*.sqlite
+node_modules/
