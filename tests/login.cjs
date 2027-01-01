@@ -32,6 +32,26 @@ const assert = require('node:assert/strict');
   if(!['index.html','app.js','app.css','core.js','word.js','zuoyebang.png'].includes(path))return route.fulfill({status:404});
   await route.fulfill({path:'dist/'+path})
  });
+ // Exercise platform detection on a synthetic page before entering the normal login flow.
+ await p.addInitScript(()=>{
+  const os=new URL(location.href).searchParams.get('testOS');
+  if(!os)return;
+  const name=os==='mac'?'MacIntel':'Win32';
+  Object.defineProperty(navigator,'platform',{value:name});
+  Object.defineProperty(navigator,'userAgentData',{value:os==='legacy'?undefined:{platform:os==='mac'?'macOS':'Windows'}});
+ });
+ for(const os of ['mac','windows','legacy']){
+  await p.goto(origin+'/?testOS='+os);await p.waitForSelector('#library[open]');
+  const scale=os==='mac'?1:.97;
+  for(const width of [1280,1536,1920,2048]){
+   await p.setViewportSize({width,height:900});
+   const sizes=await p.evaluate(()=>[document.documentElement,document.body].map(el=>parseFloat(getComputedStyle(el).fontSize)));
+   const base=Math.min(24,Math.max(16,width*0.01171875))*scale;
+   assert.ok(Math.abs(sizes[0]-base)<.01&&Math.abs(sizes[1]-base*.875)<.01,os+' at '+width+'px '+sizes);
+  }
+ }
+ console.log('Platform UI sizes passed: Mac 100%, Windows 97% including platform fallback');
+ await p.setViewportSize({width:1280,height:810});
  await p.goto(origin);await p.waitForSelector('#library[open]');
  assert.equal(await p.innerText('#gateway'),'用 GitHub 登录');
  await p.click('#gateway');await p.waitForSelector('#detail .ratings');await p.waitForSelector('#library',{state:'hidden'});
