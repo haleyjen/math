@@ -33,5 +33,37 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  }
  await p.click('#closeBag');await p.click('#auto');await p.click('#assemble');assert.equal(await p.textContent('#total'),'18');await p.click('#closeBag');
  await p.setViewportSize({width:390,height:844});await p.locator('#results button').first().click();await p.waitForSelector('#paper h1');assert.deepEqual(errors,[]);console.log('DOCX, quick selection and phone layout passed')
+
+ await p.setViewportSize({width:1320,height:840});
+ await p.click('#db');
+ const installed=await p.evaluate(async()=>{
+  const files=[],base='数学题库Plus/题库资源/';
+  async function add(n,details,images={}){
+   const bytes=new Uint8Array(await new Response(new Blob([JSON.stringify(details)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+   let s='';for(let j=0;j<bytes.length;j+=8192)s+=String.fromCharCode(...bytes.slice(j,j+8192));
+   files.push([base+n+'.js','window.qpart('+n+',"'+btoa(s)+'",'+JSON.stringify(images)+')']);
+  }
+  const raw=bank.rows.map(r=>[r.id,'curr'+r.topic,r.title,r.text,String(r.year),r.source,'中考真题',r.diff,r.value,'',r.type,r.part,r.stamp]);
+  raw.push(['extra','currI1','不应导入','',2025,'其他','班课']);
+  for(let i=0;i<5;i++)await add(7000+i,raw.slice(2400*i,2400*(i+1)));
+  let c=document.createElement('canvas');c.width=60;c.height=24;c.getContext('2d').fillRect(0,0,60,24);
+  const png=c.toDataURL().split(',')[1],path='i1234567890abcdef.png';
+  for(let i=0;i<=82;i++){
+   const q={};for(let r of bank.rows.filter(x=>x.part===i)){
+    q[r.id]={o:{html:'<p>示例</p><p><img src="@@'+path+'@@" style="width:60px"></p>',art:[{src:path}]},a:'测试解析'};
+   }
+   await add(i,q,{[path]:png})
+  }
+  const z=docZip(files);const f=new File([z],'模拟教师包.zip');
+  const r=await install(db,f,()=>{});activate(r);
+  let rejected=false;try{await install(db,new File(['bad'],'bad.zip'),()=>{})}catch{rejected=true}
+  return [bank.complete,bank.rows.length,byId.has('extra'),rejected,(await dbOp(db,'active')).version===bank.version]
+ });
+ assert.deepEqual(installed,[9915,9915,false,true,true]);console.log('Old format, scope filter and corrupt import recovery passed');
+ await p.click('#closeDb');await p.waitForSelector('#paper img');await p.click('#basket');const [download]=await Promise.all([p.waitForEvent('download'),p.click('#teacher')]);
+ const file=await download.path();
+ const names=cp.execFileSync('unzip',['-Z1',file]).toString().trim().split('\n');
+ assert.equal(names.filter(n=>n.startsWith('word/media/')).length,36);
+ cp.execFileSync('python3',['-c','import sys, zipfile, xml.etree.ElementTree as ET; z=zipfile.ZipFile(sys.argv[1]); [ET.fromstring(z.read(n)) for n in z.namelist() if n.endswith((".xml",".rels"))]',file]);console.log('Teacher export with 36 images passed');
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})
