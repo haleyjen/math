@@ -2,6 +2,41 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 (async()=>{
  const b=await chromium.launch({executablePath:cp.execSync('which google-chrome').toString().trim(),headless:true});
  try{
+
+ // Test the published login entry point in an empty browser context.
+ // No GitHub account, real sign-in, form submission or personal data is needed.
+ if(process.env.GITHUB_REPOSITORY==='haleyjen/math' && process.env.GITHUB_REF==='refs/heads/main'){
+  const prod='https://math-l5f5.netlify.app';
+  const page=await b.newPage();
+  page.setDefaultTimeout(20000);
+  const home=await page.goto(prod+'/');
+  assert.equal(home.status(),200,'Production should open without a Netlify account');
+  await page.waitForSelector('#library[open] #gateway');
+  assert.equal(await page.getAttribute('#gateway','href'),'/access/login');
+  assert.equal(await page.innerText('#gateway'),'用 GitHub 登录');
+  console.log('Published login button available');
+  const route=await page.request.get(prod+'/access/login',{maxRedirects:0});
+  console.log('Sign-in response',route.status());
+  assert.match(route.headers()['cache-control']||'',/no-store/);
+  const flow=route.headersArray().some(h=>h.name.toLowerCase()==='set-cookie'&&h.value.startsWith('__Host-math-flow=')&&/HttpOnly/i.test(h.value));
+  assert.ok(flow,'Secure sign-in flow cookie missing');
+  if(route.status()===200){
+   const body=await route.text();
+   assert.ok(body.includes('在 GitHub 创建私人应用')&&body.includes('https://github.com/settings/apps/new?state='),'Initial setup not available');
+   assert.ok(body.includes(prod+'/access/registered')&&body.includes(prod+'/access/callback'));
+   console.log('First-use registration form ready');
+  }else{
+   assert.equal(route.status(),303);
+   const redirect=new URL(route.headers().location);
+   assert.equal(redirect.origin+redirect.pathname,'https://github.com/login/oauth/authorize');
+   assert.equal(redirect.searchParams.get('redirect_uri'),prod+'/access/callback');
+   console.log('GitHub authorization redirect ready');
+  }
+  const denied=await page.request.post(prod+'/access/part?file=manifest.json',{headers:{Origin:prod,'X-Exam':'import'},maxRedirects:0});
+  assert.equal(denied.status(),403);
+  console.log('Anonymous import denied on production');
+  await page.close();
+ }
  const p=await b.newPage({viewport:{width:1380,height:860}});
  p.setDefaultTimeout(13000);
  let errors=[];p.on('pageerror',err=>{console.error(err.message);errors.push(err.message)});
