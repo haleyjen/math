@@ -48,7 +48,14 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['bad'],'bad.txt'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))});
  assert.match(await p.innerText('#progress'),/ZIP/);
  const anon=await p.request.get('https://api.github.com/repos/haleyjen/math-data/contents/manifest.json');
- assert.equal(anon.status(),404);console.log('Anonymous private-file request rejected');
+ // A rate-limited GitHub API response cannot establish repository privacy.
+ // Require a 404 on the actual file URL if the API refuses a runner's request.
+ if([403,429].includes(anon.status())){
+  console.log('GitHub API unavailable to anonymous runner; checking file visibility directly.');
+  const raw=await p.request.head('https://raw.githubusercontent.com/haleyjen/math-data/main/manifest.json',{maxRedirects:0});
+  assert.equal(raw.status(),404,'The raw data file must be hidden');
+ }else assert.equal(anon.status(),404);
+ console.log('Anonymous private-file request rejected');
  const archive=await p.evaluate(async()=>{
  const archiveName='example-main/';
  const count=9915,rows=Array.from({length:count},(_,i)=>({id:'p'+i,topic:i%2?'A1':'I1',title:'练习 '+i,text:'题目 '+i,source:'测试中考',year:2017+(i%10),type:'选择题',diff:1+i%5,value:1+i%5,part:Math.floor(i/120),stamp:'test'}));
