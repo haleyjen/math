@@ -7,6 +7,11 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  let errors=[];p.on('pageerror',err=>{console.error(err.message);errors.push(err.message)});
  const url='https://haleyjen.github.io/math/';
  const res=await p.goto(url);assert.equal(res.status(),200);await p.waitForSelector('#library[open]');console.log('Public site opened');
+ const gate=await p.getAttribute('#gateway','href'),u=new URL(gate);
+ assert.equal(u.origin,'https://github.com');assert.equal(u.searchParams.get('return_to'),'/haleyjen/math-data/archive/refs/heads/main.zip');
+ const login=await p.request.get(gate,{maxRedirects:0}); console.log('GitHub login page status',login.status());assert.ok([200,301,302,303].includes(login.status()));
+ await p.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['bad'],'bad.txt'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))});
+ assert.match(await p.innerText('#progress'),/ZIP/);
  const anon=await p.request.get('https://api.github.com/repos/haleyjen/math-data/contents/manifest.json');
  assert.equal(anon.status(),404);console.log('Anonymous private-file request rejected');
  const archive=await p.evaluate(async()=>{
@@ -21,12 +26,12 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  }
  files.push([archiveName+'manifest.json',JSON.stringify(meta)]);
  const zip=docZip(files);
- const dt=new DataTransfer();dt.items.add(new File([zip],'fixture.zip'));document.querySelector('#file').files=dt.files;document.querySelector('#file').dispatchEvent(new Event('change'));return zip.size
+ const dt=new DataTransfer();dt.items.add(new File([zip],'fixture.zip'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));return zip.size
  });
  try{await p.waitForSelector('#library:not([open])',{state:'attached',timeout:30000})}catch(e){console.log(await p.innerText('#progress'));throw e}
  console.log('ZIP imported',archive);assert.equal(await p.evaluate(()=>bank.complete),9915);
  await p.click('#multi');await p.locator('#results button').nth(0).click();await p.locator('#results button').nth(2).click({modifiers:['Shift']});await p.click('#multi');assert.equal(await p.innerText('#total'),'3');
- await p.click('#star');await p.reload();await p.waitForSelector('#results button');assert.equal(await p.innerText('#total'),'3');console.log('Selection survived reload');
+ await p.click('#star');await p.reload();await p.waitForSelector('#results button');assert.equal(await p.innerText('#total'),'3');assert.equal(await p.isVisible('#library'),false);console.log('ZIP drop and selection survived reload');
  await p.click('#basket');for(const id of ['student','teacher']){
  const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)]);
  const f=await dl.path();cp.execFileSync('unzip',['-t',f]);const doc=cp.execFileSync('unzip',['-p',f,'word/document.xml']).toString();assert.equal(doc.includes('测试解析'),id==='teacher');assert.equal(doc.match(/例 \d/g).length,3)
