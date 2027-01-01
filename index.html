@@ -6,7 +6,7 @@
 <title>中考选题库 Plus</title>
 <link rel="icon" type="image/png" sizes="256x256" href="zuoyebang.png">
 <link rel="apple-touch-icon" href="zuoyebang.png">
-<link rel="stylesheet" href="app.css?v=340plus">
+<link rel="stylesheet" href="app.css?v=340plus2">
 </head><body>
 <main>
 <aside id="sidebar">
@@ -60,7 +60,7 @@
 <div id="moreFilters" class="menu" popover>
  <select id="yr" aria-label="年份"></select>
  <select id="kind" aria-label="题型"><option value="">全部题型</option><option>选择题</option><option>填空题</option><option>解答题</option></select>
- <label><input type="checkbox" id="verified">仅显示资料齐全的题</label>
+ <label><input type="checkbox" id="verified" checked>仅显示资料齐全的题</label>
  <button id="reset">重置全部筛选</button>
 </div>
 <dialog id="upgradePanel">
@@ -91,5 +91,5 @@
 <dialog id="build"><h2>快速组卷</h2><p>从当前筛选结果中选题。同类题优先挑一道，保留题单中已有的题目。</p><div class="row" id="counts"></div><p class="note">基础 1–2 星 · 中档 3 星 · 提高 4–5 星</p><div class="row"><button id="cancelBuild">取消</button><button id="assemble" class="blue">加入题单</button></div></dialog>
 <input id="file" type="file" accept=".zip" hidden><input id="load" type="file" accept=".json" hidden>
 <div id="toast" role="status" hidden></div>
-<script src="core.js"></script><script src="word.js"></script><script src="app.js?v=340plus"></script>
+<script src="core.js"></script><script src="word.js"></script><script src="app.js?v=340plus2"></script>
 </body></html>

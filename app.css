@@ -114,7 +114,7 @@ input[type=checkbox]:disabled{opacity:.45;cursor:default}
 .stamps .meter i[data-ico=rating]{width:0.9rem;height:0.9rem}
 .gem{border-radius:2px;display:inline-block;transform:rotate(45deg);width:0.5625rem;height:0.5625rem;background:#e2e8ef}
 .worth .lit{background:#4899eb}
-.worth{gap:0.375rem;padding-left:2px}
+.worth{gap:0.375rem;padding-inline:0.1875rem}
 footer{border-top:1px solid var(--line);padding:0 0.625rem;gap:0.4375rem;white-space:nowrap;color:#5c6a7f}
 footer>span:first-child{margin-right:auto}
 footer button{height:2.4375rem}
@@ -135,7 +135,7 @@ footer #total{color:#35465c}
 #type{background:#edf3ff;color:#2665c6;border-radius:0.25rem;font-weight:600;line-height:1.6;padding:0.1875rem 0.5625rem;flex:none}
 .headline{position:relative;margin:1.25rem 0 1.75rem;align-items:baseline;flex-wrap:wrap;gap:0.4375rem 1.125rem}
 h1{font-size:1.25rem;line-height:1.45;font-weight:620;margin:0;overflow-wrap:anywhere}
-.ratings{display:flex;align-items:center;gap:0.5rem;white-space:nowrap;font-size:0.875rem;line-height:1.65;color:#68758a}
+.ratings{display:flex;flex:1;min-width:0;padding-right:0.375rem;align-items:center;gap:0.5rem;white-space:nowrap;font-size:0.875rem;line-height:1.65;color:#68758a}
 .ratings .division{width:1px;background:#e5e8ed;height:0.875rem;margin:0 0.4375rem}
 .srOnly{position:absolute;width:1px;height:1px;margin:-1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 #source{font-size:0.9375rem;font-weight:580;color:#2d405c}
