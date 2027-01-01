@@ -1,4 +1,15 @@
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict'),fs=require('node:fs'),cp=require('node:child_process');
+async function checkShell(page){
+ const tabIcon=await page.getAttribute('link[rel="icon"]','href');
+ assert.equal(tabIcon,'zuoyebang.png');
+ assert.equal(await page.evaluate(async()=>{const img=document.querySelector('.logo img');await img.decode();return img.naturalWidth}),256);
+ assert.equal(await page.innerText('.brand strong'),'中考选题库');
+ assert.equal(await page.innerText('.brand sup'),'Plus');
+ assert.equal(await page.locator('#sourceFilter').count(),1);
+ assert.equal(await page.locator('#chapters').count(),1);
+ assert.equal(await page.locator('#exportChosen').count(),1);
+ console.log('Live three-pane shell and PNG icon loaded');
+}
 (async()=>{
  const b=await chromium.launch({executablePath:cp.execSync('which google-chrome').toString().trim(),headless:true});
  try{
@@ -14,6 +25,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await page.waitForSelector('#library[open] #gateway');
   assert.equal(await page.getAttribute('#gateway','href'),'/access/login');
   assert.equal(await page.innerText('#gateway'),'用 GitHub 登录');
+  await checkShell(page);
   console.log('Published login button available');
   const route=await page.request.get(prod+'/access/login',{maxRedirects:0});
   console.log('Sign-in response',route.status());
@@ -41,7 +53,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  p.setDefaultTimeout(13000);
  let errors=[];p.on('pageerror',err=>{console.error(err.message);errors.push(err.message)});
  const url='https://haleyjen.github.io/math/';
- const res=await p.goto(url);assert.equal(res.status(),200);await p.waitForSelector('#library[open]');console.log('Public site opened');
+ const res=await p.goto(url);assert.equal(res.status(),200);await p.waitForSelector('#library[open]');console.log('Public site opened');await checkShell(p);
  const gate=await p.getAttribute('#gateway','href'),u=new URL(gate);
  assert.equal(u.origin,'https://github.com');assert.equal(u.searchParams.get('return_to'),'/haleyjen/math-data/archive/refs/heads/main.zip');
  const login=await p.request.get(gate,{maxRedirects:0}); console.log('GitHub login page status',login.status());assert.ok([200,301,302,303].includes(login.status()));
@@ -72,6 +84,29 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  });
  try{await p.waitForSelector('#library:not([open])',{state:'attached',timeout:30000})}catch(e){console.log(await p.innerText('#progress'));throw e}
  console.log('ZIP imported',archive);assert.equal(await p.evaluate(()=>bank.complete),9915);
+ await p.waitForSelector('#detail .ratings');
+ await p.setViewportSize({width:2048,height:1197});
+ const dims=await p.evaluate(()=>['#sidebar','#center','#results','.result','.brand img','.ratings .difficulty','#paper .body'].map(s=>{
+ const a=document.querySelector(s).getBoundingClientRect();return [a.x,a.y,a.width,a.height].map(Math.round)
+ }));
+ console.log('Desktop geometry at 2048 x 1197',JSON.stringify(dims));
+ assert.ok(Math.abs(dims[0][2]-348)<4);
+ assert.ok(Math.abs(dims[1][2]-570)<4);
+ assert.ok(Math.abs(dims[2][1]-268)<4);
+ assert.ok(Math.abs(dims[3][3]-174)<5);
+ assert.equal(dims[4][2],48);
+ assert.ok(Math.abs(dims[6][0]-986)<6);
+ assert.equal(await p.locator('#chapters [data-topic="A1"] span').innerText(),'数的分类与大小比较');
+ for(const width of [2048,1680,1440,1366,1280,1100,1024,820,768,390]){
+  await p.setViewportSize({width,height:810});
+  const leaks=await p.evaluate(()=>[...document.querySelectorAll('.brand, .sourceFilter, .tools, .filters .row, .crumb, .meta, .ratings, .result.here .stamps, section footer, #chapters')].filter(e=>e.clientWidth>0&&e.scrollWidth>e.clientWidth+2).map(e=>e.id||e.className||e.parentElement.id));
+  assert.deepEqual(leaks,[],'Clipping at '+width+': '+leaks.join(','));
+ }
+ await p.setViewportSize({width:1380,height:860});
+ await p.evaluate(()=>{const results=document.querySelector('#results');results.scrollTop=results.scrollHeight});
+ await p.locator('#results .result').nth(72).waitFor({state:'attached'});
+ await p.evaluate(()=>document.querySelector('#results').scrollTop=0);
+ console.log('Responsive columns and lazy scrolling passed');
  await p.click('#multi');await p.locator('#results button').nth(0).click();await p.locator('#results button').nth(2).click({modifiers:['Shift']});await p.click('#multi');assert.equal(await p.innerText('#total'),'3');
  await p.click('#star');await p.reload();await p.waitForSelector('#results button');assert.equal(await p.innerText('#total'),'3');assert.equal(await p.isVisible('#library'),false);console.log('ZIP drop and selection survived reload');
  await p.click('#basket');for(const id of ['student','teacher']){
@@ -79,7 +114,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const f=await dl.path();cp.execFileSync('unzip',['-t',f]);const doc=cp.execFileSync('unzip',['-p',f,'word/document.xml']).toString();assert.equal(doc.includes('测试解析'),id==='teacher');assert.equal(doc.match(/例 \d/g).length,3)
  }
  await p.click('#closeBag');if(await p.locator('#gear').count())await p.click('#gear');await p.click('#auto');await p.click('#assemble');assert.equal(await p.textContent('#total'),'18');await p.click('#closeBag');
- await p.setViewportSize({width:390,height:844});await p.locator('#results button').first().click();await p.waitForSelector('#paper h1');assert.deepEqual(errors,[]);console.log('DOCX, quick selection and phone layout passed')
+ await p.setViewportSize({width:390,height:844});await p.locator('#results button').first().click();await p.waitForSelector('#paper .ratings');assert.deepEqual(errors,[]);console.log('DOCX, quick selection and phone layout passed')
 
  await p.setViewportSize({width:1320,height:840});
  if(await p.locator('#gear').count())await p.click('#gear');await p.click('#db');
