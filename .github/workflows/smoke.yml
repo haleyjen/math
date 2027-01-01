@@ -1,0 +1,22 @@
+name: Test published math app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/smoke.yml
+      - tests/site.cjs
+permissions:
+  contents: read
+jobs:
+  browser-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install browser test client
+        run: npm install --ignore-scripts --no-save --no-package-lock playwright-core@1.52.0
+      - name: Check public launch and private access using synthetic data only
+        run: node tests/site.cjs
