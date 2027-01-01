@@ -90,7 +90,7 @@ async function checkShell(page){
  }
  await p.setViewportSize({width:1380,height:860});
  await p.evaluate(()=>{const results=document.querySelector('#results');results.scrollTop=results.scrollHeight});
- await p.waitForFunction(()=>document.querySelectorAll('.result').length>72);
+ await p.locator('#results .result').nth(72).waitFor({state:'attached'});
  await p.evaluate(()=>document.querySelector('#results').scrollTop=0);
  console.log('Responsive columns and lazy scrolling passed');
  await p.click('#multi');await p.locator('#results button').nth(0).click();await p.locator('#results button').nth(2).click({modifiers:['Shift']});await p.click('#multi');assert.equal(await p.innerText('#total'),'3');
