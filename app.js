@@ -259,7 +259,7 @@ function inSource(r){
 function sourceOptions(value){
  const s=$('sourceFilter'),n=mine.local.length;
  s.replaceChildren(new Option('中考真题　'+bank.rows.length,'exam'),new Option('我的录入　'+n,'own'));
- if(n)s.add(new Option('全部题源　'+pool.length,'both'));
+ if(n)s.add(new Option('全部题源　'+(bank.rows.length+n),'both'));
  s.value=value==='own'?'own':value==='both'&&n?'both':'exam'
 }
 function rememberNav(){
@@ -271,8 +271,8 @@ function restoreNav(){
   selected=Object.hasOwn(topics,opt.selected)||Object.hasOwn(groups,opt.selected)?chapterKey(opt.selected):'';
   expanded=new Set(Array.isArray(opt.expanded)?opt.expanded:['A']);
   document.body.classList.toggle('compact',!!opt.compact);
-  $('verified').checked=opt.layout==='plus'&&!!opt.verified;
-  sourceOptions(opt.source||(byId.get(mine.last)?.local?'both':'exam'))
+  $('verified').checked=opt.verified!==false;
+  sourceOptions(opt.source||(mine.local.length?'both':'exam'))
  }catch{expanded=new Set(['A'])}
 }
 function choose(key){
@@ -325,7 +325,7 @@ function updateLabels(){
   select.parentElement.classList.toggle('active',!!select.value)
  }
  $('orderLabel').textContent=$('sort').selectedOptions[0].text;
- $('filters').classList.toggle('active',!!($('yr').value||$('kind').value||$('verified').checked));
+ $('filters').classList.toggle('active',!!($('yr').value||$('kind').value||!$('verified').checked));
  $('all').title='当前题源的全部知识点';
  pressed('favOnly',fav)
 }
@@ -341,7 +341,7 @@ function filter(){
 }
 function resetFilters(){
  for(let id of ['q','kind','yr','level','value'])$(id).value='';
- $('sort').value='value';fav=false;$('verified').checked=false;selected=''
+ $('sort').value='value';fav=false;$('verified').checked=true;selected=''
 }
 function toggle(k){mine.bag=mine.bag.includes(k)?mine.bag.filter(x=>x!==k):[...mine.bag,k]}
 function favorite(id){
@@ -505,7 +505,7 @@ function editor(r,q){
    let id=r?.id||'own-'+crypto.randomUUID();
    const item={id,title:t,topic:topic.value,type:kind.value,diff:+diff.value,value:+value.value,year:+year.value,source:source.value.trim(),text:text.value.trim(),answer:answer.value.trim(),local:true,full:true};
    mine.local=[item,...mine.local.filter(x=>x.id!==id)];mine.last=id;
-   setEditing(false);resetFilters();$('sourceFilter').value='own';activate(bank,false);expanded.add(item.topic[0]);rememberNav();nav()
+   setEditing(false);resetFilters();sourceOptions($('sourceFilter').value==='own'?'own':'both');activate(bank,false);expanded.add(item.topic[0]);rememberNav();nav()
   }else{
    mine.edits[r.id]={title:t,answer:answer.value.trim()};setEditing(false);list();show(false)
   }
