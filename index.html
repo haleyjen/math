@@ -3,14 +3,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>中考选题库 Plus</title>
+<title>中考题库</title>
 <link rel="icon" type="image/png" sizes="256x256" href="zuoyebang.png">
 <link rel="apple-touch-icon" href="zuoyebang.png">
-<link rel="stylesheet" href="app.css?v=340plus2">
+<link rel="stylesheet" href="app.css?v=340w3">
 </head><body>
 <main>
 <aside id="sidebar">
- <div class="top brand"><img width="32" height="32" src="zuoyebang.png" alt=""><strong>中考选题库</strong><sup>Plus</sup><button class="plain icon" id="collapse" title="收起目录" aria-label="收起目录"><i data-ico="panel" aria-hidden="true"></i></button></div>
+ <div class="top brand"><img width="32" height="32" src="zuoyebang.png" alt=""><strong>中考题库</strong><button class="plain icon" id="collapse" title="收起目录" aria-label="收起目录"><i data-ico="panel" aria-hidden="true"></i></button></div>
  <label class="sourceFilter">题源<span><select id="sourceFilter" aria-label="题源"><option value="exam">中考真题</option></select><i data-ico="down" aria-hidden="true"></i></span></label>
  <button class="plain" id="all"><i data-ico="books" aria-hidden="true"></i> 全部知识点<small id="allCount"></small></button>
  <div class="tree-title">知识目录<button id="treeOptions" class="plain icon" aria-label="目录选项" title="目录选项" popovertarget="organize"><i data-ico="tune" aria-hidden="true"></i></button></div>
@@ -65,7 +65,7 @@
 </div>
 <dialog id="upgradePanel">
  <div class="row"><h2>更新程序</h2><button class="plain icon close" aria-label="关闭"><i data-ico="close" aria-hidden="true"></i></button></div>
- <div class="version"><i data-ico="refresh" aria-hidden="true"></i><div><b>中考数学题库 · 教师版</b><div class="note">当前版本 3.4.0　网页版</div></div></div>
+ <div class="version"><i data-ico="refresh" aria-hidden="true"></i><div><b>中考题库</b><div class="note">当前版本 3.4.0　网页版</div></div></div>
  <p>刷新网页即可使用已发布的最新版本。此浏览器中的题库、收藏和题单会保留。</p>
  <button class="blue" id="refresh"><i data-ico="refresh" aria-hidden="true"></i> 刷新程序</button>
  <p class="hint">仅更新题目或解析，请打开左下角的「题库与备份」。</p>
@@ -78,7 +78,7 @@
  <p id="expStatus" role="status"></p>
  <div class="row end"><button id="expStudent" class="blue">学生版 Word</button><button id="expTeacher">教师版 Word</button></div>
 </dialog>
-<dialog id="library"><div class="row"><div class="logo"><img width="24" height="24" src="zuoyebang.png" alt=""> 中考选题库 Plus</div><button id="closeDb">关闭</button></div>
+<dialog id="library"><div class="row"><div class="logo"><img width="24" height="24" src="zuoyebang.png" alt=""> 中考题库</div><button id="closeDb">关闭</button></div>
 <div class="intro"><small>2017 — 2026　/　十年真题</small>
 <h1 id="greeting">打开你的题库</h1>
 <p id="lead">第一次使用？用有权限的 GitHub 账号下载一次，把 ZIP 拖到这里。以后在本机直接打开。</p>
@@ -91,5 +91,5 @@
 <dialog id="build"><h2>快速组卷</h2><p>从当前筛选结果中选题。同类题优先挑一道，保留题单中已有的题目。</p><div class="row" id="counts"></div><p class="note">基础 1–2 星 · 中档 3 星 · 提高 4–5 星</p><div class="row"><button id="cancelBuild">取消</button><button id="assemble" class="blue">加入题单</button></div></dialog>
 <input id="file" type="file" accept=".zip" hidden><input id="load" type="file" accept=".json" hidden>
 <div id="toast" role="status" hidden></div>
-<script src="core.js"></script><script src="word.js"></script><script src="app.js?v=340plus2"></script>
+<script src="core.js"></script><script src="word.js"></script><script src="app.js?v=340w3"></script>
 </body></html>

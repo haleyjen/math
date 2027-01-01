@@ -1,4 +1,9 @@
 'use strict';
+// Adjust the rem-based UI only on Windows, without changing the browser zoom.
+const clientPlatform=navigator.userAgentData?.platform||navigator.platform||'';
+if(/^Win/i.test(clientPlatform)||(!clientPlatform&&/Windows NT/i.test(navigator.userAgent))){
+ document.documentElement.classList.add('windows')
+}
 const $=id=>document.getElementById(id),num=x=>x.toLocaleString('zh-CN');
 const groups=Object.fromEntries(['数','式','方程与不等式','函数','几何基础','三角形','三角形提高','四边形','圆','概率与统计','综合专题'].map((s,i)=>[String.fromCharCode(65+i),s]));
 const fresh=()=>({format:'math-teacher-1',stars:[],bag:[],edits:{},last:'',title:'中考数学精选练习',local:[]});

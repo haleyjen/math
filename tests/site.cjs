@@ -3,8 +3,11 @@ async function checkShell(page){
  const tabIcon=await page.getAttribute('link[rel="icon"]','href');
  assert.equal(tabIcon,'zuoyebang.png');
  assert.equal(await page.evaluate(async()=>{const img=document.querySelector('.logo img');await img.decode();return img.naturalWidth}),256);
- assert.equal(await page.innerText('.brand strong'),'中考选题库');
- assert.equal(await page.innerText('.brand sup'),'Plus');
+ assert.equal(await page.title(),'中考题库');
+ assert.equal(await page.innerText('.brand strong'),'中考题库');
+ assert.equal(await page.locator('.brand sup').count(),0);
+ assert.equal((await page.innerText('#library .logo')).trim(),'中考题库');
+ assert.equal(await page.locator('#upgradePanel .version b').textContent(),'中考题库');
  assert.equal(await page.locator('#sourceFilter').count(),1);
  assert.equal(await page.locator('#chapters').count(),1);
  assert.equal(await page.locator('#exportChosen').count(),1);
