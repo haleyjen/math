@@ -165,7 +165,7 @@ h1{font-size:1.25rem;line-height:1.45;font-weight:620;margin:0;overflow-wrap:any
 #detail input{color:var(--ink);font-size:0.9375rem}
 #detail form .row{flex-wrap:wrap}#detail form .row label{flex:1;min-width:4.625rem}
 #detail form .row .wide{flex:2;min-width:8.75rem}
-.entry-actions{justify-content:flex-end;padding:0.625rem 0;position:sticky;bottom:-3.125rem;background:#fff;border-top:1px solid var(--line)}
+.entry-actions{position:sticky;top:0;z-index:2;background:white;padding:.625rem 0;border-bottom:1px solid var(--line)}
 .menu{position:fixed;margin:0;inset:auto;min-width:9.25rem;padding:0.3125rem;border-radius:0.75rem;background:white;border:1px solid #dce3ed;box-shadow:0 0.5rem 1.875rem #1d35521c,0 2px 0.375rem #2038560b;color:#2d3b54}
 .menu button{display:flex;justify-content:flex-start;gap:0.625rem;border:none;box-shadow:none;width:100%;font-weight:400;padding:0.5625rem}
 .menu button:hover{background:#eef4ff}
@@ -266,3 +266,43 @@ html{--base-size:clamp(16px,1.171875vw,24px);font-size:var(--base-size)}
 html.windows{font-size:calc(var(--base-size) * .97)}
 @media(min-width:1366px){.menu{font-size:.875rem;min-width:9.25rem}}
 @media(max-width:380px){.filters .row{gap:3px}.drop{padding-inline:6px;gap:3px}.stamps{gap:5px}.stamps .meter i[data-ico=rating]{width:13px;height:13px}}
+
+/* Personal edits stay inside the question pane. */
+#paper:has(#detail form){padding-top:0}
+#detail form{grid-template-columns:minmax(0,1fr);gap:.75rem}
+#detail form .entry-actions{position:sticky;top:0;bottom:auto;z-index:2;justify-content:flex-end;background:white;border-top:0;border-bottom:1px solid var(--line);padding:.625rem 0}
+#detail form .entry-actions .editStatus{margin-right:auto;font-size:.8rem;color:#64768d}
+#detail form label{gap:.22rem;font-size:.82rem}
+#detail form input,#detail form select{padding:.43rem .6rem}
+#detail form .editSource{display:grid;grid-template-columns:minmax(5.5rem,1fr) minmax(7rem,2.5fr) minmax(4.5rem,1fr)}
+#detail form .editSource label,#detail form .editSource .wide{min-width:0}
+.gradeRow,.gradePick,.mediaHead{display:flex;align-items:center}
+.gradeRow{gap:.4rem 1.5rem;flex-wrap:wrap}
+.gradePick{font-size:.86rem;color:#57677c}
+.gradePick span{margin-right:.3rem}
+.gradePick button{width:1.65rem;height:2rem;border:0;padding:0;color:#d9e0eb;border-radius:5px}
+.gradePick button:hover{background:#edf4ff}
+.gradePick .lit{color:#efa421}
+.gradePick i[data-ico=rating]{width:1.22rem;height:1.22rem}
+.gradePick svg{fill:currentColor}
+.gradePick .gem{width:.7rem;height:.7rem}
+.gradePick .lit .gem{background:#378bee}
+.mediaField{border:1px solid #e0e6ef;border-radius:.65rem;min-width:0}
+.mediaField.pasteHere{border-color:#8ab7ff;box-shadow:0 0 0 2px #4a8dff0b}
+.mediaHead{justify-content:space-between;padding:.35rem .72rem .1rem}
+#detail form .mediaHead label{color:#324861;font-weight:600;font-size:.9rem}
+.mediaHead button{font-size:.82rem;color:#2768cc;padding:.27rem 0;gap:.2rem}
+.mediaHead button i{width:1rem;height:1rem}
+#detail form .mediaField textarea{border:0;outline:none;min-height:5.25rem;padding:.35rem .75rem .55rem;resize:vertical;line-height:1.66}
+#detail form .stemOriginal{font-size:1rem;line-height:1.7;padding:.3rem .75rem .7rem;cursor:text;overflow-wrap:anywhere;outline:none}
+.editPics{display:flex;flex-wrap:wrap;gap:.625rem;padding:.65rem .7rem;border-top:1px solid var(--line)}
+.editPics:empty{display:none}
+.editPic{position:relative;max-width:100%;padding:.25rem;border:1px solid var(--line);border-radius:.45rem;background:#f9fbff}
+#paper .editPic img{margin:0;width:auto;min-width:4.3rem;max-width:100%;height:auto;max-height:10rem;min-height:3rem;object-fit:contain}
+.editPic button{position:absolute;top:.2rem;right:.2rem;font-size:.75rem;color:#9c3a32;border:1px solid #eed6d1;background:#fffefef5;padding:.13rem .4rem;border-radius:.42rem}
+@media(max-width:500px){
+ .gradeRow{gap:.25rem .72rem}.gradePick button{width:1.34rem}
+ .gradePick i[data-ico=rating]{width:1.12rem;height:1.12rem}
+ #detail form .editSource{gap:.375rem;grid-template-columns:5.25rem minmax(5rem,1fr) 4.15rem}
+ #detail form .entry-actions button{font-size:.875rem;padding:.38rem .7rem}
+}

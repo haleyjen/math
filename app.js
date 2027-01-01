@@ -17,6 +17,107 @@ function save(){
  writing=writing.catch(()=>{}).then(()=>dbOp(db,'personal','put',copy));
  writing.then(()=>$('state').textContent='',()=>{$('state').textContent='保存失败，请备份';toast('存储空间或权限不足，请备份')});return writing
 }
+// Keep personal images separate from the small record saved during navigation.
+const clipName=/^clip[a-f0-9]{32}\.(png|jpeg|gif)$/;
+const clipsOf=record=>[...(record?.stemImages||[]),...(record?.answerImages||[])];
+function mediaKeys(personal){
+ return new Set([...personal.local||[],...Object.values(personal.edits)].flatMap(clipsOf))
+}
+async function readMedia(keys){
+ const entries=await Promise.all([...keys].map(async key=>{
+  const data=await dbOp(db,'picture/'+key);
+  if(!data)throw Error('本机图片缺失，请恢复个人备份');
+  return [key,data]
+ }));
+ return Object.fromEntries(entries)
+}
+let committing=false;
+async function commitPersonal(next,added={}){
+ if(committing)throw Error('正在保存');
+ committing=true;
+ const main=document.querySelector('main');main.inert=true;
+ try{
+  await writing.catch(()=>{});
+  const needed=mediaKeys(next),old=mediaKeys(mine);
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction('bank','readwrite'),s=tx.objectStore('bank');
+   tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('保存中断'));
+   try{
+    for(const k of needed)if(Object.hasOwn(added,k))s.put(added[k],'picture/'+k);
+    for(const k of old)if(!needed.has(k))s.delete('picture/'+k);
+    s.put(next,'personal')
+   }catch(err){tx.abort();reject(err)}
+  });
+  mine=next
+ }finally{main.inert=false;committing=false}
+}
+function validateRecord(x){
+ if(!x||typeof x!=='object'||Array.isArray(x))return false;
+ if(['title','answer','source'].some(k=>k in x&&typeof x[k]!=='string'))return false;
+ if(['diff','value'].some(k=>k in x&&(!Number.isInteger(x[k])||x[k]<1||x[k]>5)))return false;
+ if('year' in x&&(!Number.isInteger(x.year)||x.year!==0&&(x.year<1900||x.year>2100)))return false;
+ return ['stemImages','answerImages'].every(k=>!(k in x)||Array.isArray(x[k])&&x[k].every(name=>typeof name==='string'&&clipName.test(name)))
+}
+async function backupPersonal(){
+ const copy=structuredClone(mine);
+ copy.imageFiles=await readMedia(mediaKeys(copy));
+ download(new Blob([JSON.stringify(copy)],{type:'application/json'}),'中考数学个人备份.json')
+}
+async function restorePersonal(x){
+ const local=x.local??[];
+ if(!Array.isArray(local)||!local.every(r=>isLocal(r)&&validateRecord(r))||new Set(local.map(r=>r.id)).size!==local.length)throw Error('自录题格式有误');
+ const valid=new Set([...bank.rows,...local].map(r=>r.id));
+ if(x.format!=='math-teacher-1'||![x.bag,x.stars].every(a=>Array.isArray(a)&&a.every(k=>valid.has(k)))||
+  !x.edits||typeof x.edits!=='object'||Array.isArray(x.edits)||Object.entries(x.edits).some(([k,v])=>!valid.has(k)||!validateRecord(v)))throw Error('备份与当前题库不匹配');
+ const media=x.imageFiles||{};delete x.imageFiles;
+ for(const key of mediaKeys(x)){
+  if(typeof media[key]!=='string')throw Error('备份缺少图片，已保留当前资料');
+  const img=image(key,media);await img.decode().catch(()=>{throw Error('图片无法打开，已保留当前资料')})
+ }
+ if(!confirm('恢复收藏、个人修改、自录题、图片和题单？当前记录会先下载备份。'))return;
+ await backupPersonal();await commitPersonal(x,media);activate(bank);$('library').close()
+}
+function editedRow(r){
+ const edit=mine.edits[r.id];if(!edit)return r;
+ const row={...r};
+ for(const k of ['year','source','diff','value'])if(edit[k]!==undefined)row[k]=edit[k];
+ return row
+}
+function updateYears(){
+ const select=$('yr'),before=select.value;
+ const years=[...new Set(pool.map(r=>r.year).filter(Boolean))].sort((a,b)=>b-a);
+ select.replaceChildren(new Option('全部年份',''),...years.map(y=>new Option(y+'年',y)));
+ if(years.includes(+before))select.value=before
+}
+async function asPicture(blob){
+ const url=URL.createObjectURL(blob),img=new Image();
+ try{
+  img.src=url;await img.decode();
+  if(!['image/png','image/jpeg','image/gif'].includes(blob.type)){
+   const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+   c.getContext('2d').drawImage(img,0,0);
+   blob=await new Promise((ok,bad)=>c.toBlob(v=>v?ok(v):bad(Error()),'image/png'))
+  }
+  const data=await new Promise((ok,bad)=>{
+   const reader=new FileReader();reader.onload=()=>ok(String(reader.result).split(',')[1]);reader.onerror=()=>bad(reader.error);reader.readAsDataURL(blob)
+  });
+  return ['clip'+crypto.randomUUID().replaceAll('-','')+'.'+blob.type.split('/')[1],data]
+ }finally{URL.revokeObjectURL(url)}
+}
+function transferredImages(dt){
+ const files=Array.from(dt?.files||[]).filter(f=>f.type.startsWith('image/'));
+ if(files.length)return files;
+ const items=Array.from(dt?.items||[]).filter(x=>x.kind==='file'&&x.type.startsWith('image/')).map(x=>x.getAsFile()).filter(Boolean);
+ if(items.length)return items;
+ // Accept embedded clipboard images without loading external image addresses.
+ const html=dt?.getData('text/html')||'';
+ const matches=html.matchAll(/<img\b[^>]*?\bsrc=["']data:image\/(png|jpe?g|gif|webp);base64,([a-z0-9+/=\s]+)["']/gi);
+ const blobs=[];
+ for(const [,ext,data] of matches){
+  try{blobs.push(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/'+ext.toLowerCase().replace(/^jpg$/,'jpeg')}))}catch{}
+ }
+ return blobs
+}
 function image(name,images,w){
  let s=images[name];if(!s||!/^[a-z0-9]+\.(png|jpe?g|gif)$/i.test(name)||!/^[A-Za-z0-9+/=]+$/.test(s))throw Error('图片格式不支持或缺失');
  let e=el('img');e.alt='配图';e.src='data:image/'+(/png$/i.test(name)?'png':/gif$/i.test(name)?'gif':'jpeg')+';base64,'+s;
@@ -44,11 +145,18 @@ async function detail(r){
  else if(r.full){let key=bank.version+'/'+r.part;if(!cache.has(key)){cache.set(key,dbOp(db,key));if(cache.size>4)cache.delete(cache.keys().next().value)}
  let p=await cache.get(key);if(!p?.questions?.[r.id])throw Error('题目分卷不可用，请重新打开题库');
  a={...p.questions[r.id],images:p.images}}
+ const changes=r.local?r:mine.edits[r.id];
+ const keys=clipsOf(changes);
+ if(keys.length){
+  a.images=Object.assign(Object.create(a.images||null),await readMedia(keys));
+  a.pictures=[...a.pictures||[],...changes.stemImages||[]];
+  a.solutions=[...a.solutions||[],...changes.answerImages||[]]
+ }
  a.answer=mine.edits[r.id]?.answer??a.answer;return a
 }
 function title(r){return mine.edits[r.id]?.title||r.title}
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
-function leave(){if(!ed)return true;if(!confirm('放弃未保存的编辑？'))return false;ed=false;setEditing(false);return true}
+function leave(){if(committing)return false;if(!ed)return true;if(!confirm('放弃未保存的编辑？'))return false;ed=false;setEditing(false);return true}
 function clean(s){return String(s).toLowerCase().replace(/[\s·，。,.、\-]/g,'')}
 
 // Stable codes in the 3.4 knowledge directory, ordered by teaching sequence.
@@ -476,45 +584,146 @@ function move(d){
  if(i<start||i>=end)list(true);else sync();
  show();$('results').querySelector('.here')?.scrollIntoView({block:'nearest'})
 }
+function gradeField(box,caption,key,initial){
+ const group=el('div',undefined,'gradePick '+key),name=el('span',caption);
+ group.setAttribute('role','group');group.setAttribute('aria-label',caption);
+ group.append(name);box.append(group);
+ const buttons=[];
+ function pick(v){
+  group.dataset.score=v;
+  buttons.forEach((b,i)=>{b.classList.toggle('lit',i<v);b.setAttribute('aria-pressed',String(i+1===v))})
+ }
+ for(let n=1;n<=5;n++){
+  const b=action('',()=>pick(n));b.type='button';b.setAttribute('aria-label',caption+' '+n);b.title=caption+' '+n;
+  b.append(key==='diff'?icon('rating'):el('i',undefined,'gem'));buttons.push(b);group.append(b)
+ }
+ pick(initial);return ()=>Number(group.dataset.score)
+}
 function editor(r,q){
- const local=!r||r.local;
+ const local=!r||r.local,record=local?r:mine.edits[r.id],id=r?.id||'own-'+crypto.randomUUID();
  ++token;setEditing(true);document.body.classList.add('viewing');
  const form=el('form'),n=$('detail');n.replaceChildren(form);
- function field(box,name,type,val,opts){
-  let label=el('label',name),input=el(type);label.append(input);box.append(label);
-  for(let [k,v] of opts||[])input.add(new Option(v,k));
+ const added={},attachments={stemImages:[...record?.stemImages||[]],answerImages:[...record?.answerImages||[]]};
+ let target=r?'answerImages':'stemImages',queue=Promise.resolve(),submitting=false,failed=false;
+ function field(box,labelText,name,type,val,opts){
+  const label=el('label',labelText),input=el(type);input.name=name;label.append(input);box.append(label);
+  for(const [k,v] of opts||[])input.add(new Option(v,k));
   input.value=val||'';return input
  }
- let topic,kind,year,source,diff,value,text;
+ const bar=el('div',undefined,'entry-actions');
+ const abort=button('取消',()=>{show(false);if(!r)document.body.classList.remove('viewing')});abort.type='button';
+ const commit=el('button','保存','blue');commit.type='submit';commit.title='Ctrl / ⌘ + S';
+ const status=el('span',undefined,'editStatus');status.setAttribute('role','status');
+ bar.append(status,abort,commit);form.append(bar);
+ const heading=field(form,'标题','title','input',r?title(r):'');heading.placeholder='留空使用题干开头';
+ let topic,kind,text;
  if(local){
-  const a=el('div',undefined,'row'),b=el('div',undefined,'row');form.append(a,b);
-  topic=field(a,'知识点','select',r?.topic||byId.get(cur)?.topic||(topics[selected]?selected:Object.keys(topics).find(k=>k[0]===selected))||'A1',Object.entries(topics).map(([k,v])=>[k,groups[k[0]]+' · '+v]));
+  const a=el('div',undefined,'row');form.append(a);
+  topic=field(a,'知识点','topic','select',r?.topic||byId.get(cur)?.topic||(topics[selected]?selected:Object.keys(topics).find(k=>k[0]===selected))||'A1',Object.entries(topics).map(([k,v])=>[k,groups[k[0]]+' · '+v]));
   topic.parentElement.className='wide';
-  kind=field(a,'题型','select',r?.type||'解答题',['选择题','填空题','解答题'].map(x=>[x,x]));
-  year=field(b,'年份','input',r?.year||'');year.type='number';year.min=1900;year.max=2100;
-  source=field(b,'来源','input',r?.source);source.parentElement.className='wide';
-  const levels=[1,2,3,4,5].map(x=>[x,x]);diff=field(b,'难度','select',r?.diff||3,levels);value=field(b,'价值','select',r?.value||3,levels)
+  kind=field(a,'题型','kind','select',r?.type||'解答题',['选择题','填空题','解答题'].map(x=>[x,x]))
  }
- const heading=field(form,'标题','input',r?title(r):'');heading.placeholder='留空使用题干开头';
- if(local){text=field(form,'题目','textarea',r?.text);text.required=true}
- else{let view=renderBody(r,q);view.className='body';form.append(view)}
- const answer=field(form,'答案与解析','textarea',q?.answer||'');answer.rows=8;
- const row=el('div',undefined,'entry-actions'),abort=button('取消',()=>{show(false);if(!r)document.body.classList.remove('viewing')});abort.type='button';
- const commit=el('button','保存','blue');commit.type='submit';row.append(abort,commit);form.append(row);
- $('paper').scrollTop=0;heading.focus();
- form.onsubmit=async e=>{
-  e.preventDefault();let t=heading.value.trim()||(text?.value||r?.text||'').trim().slice(0,20);
-  if(!t)return toast('请填写题目');
-  if(local){
-   if(!text.value.trim())return toast('请填写题目');
-   let id=r?.id||'own-'+crypto.randomUUID();
-   const item={id,title:t,topic:topic.value,type:kind.value,diff:+diff.value,value:+value.value,year:+year.value,source:source.value.trim(),text:text.value.trim(),answer:answer.value.trim(),local:true,full:true};
-   mine.local=[item,...mine.local.filter(x=>x.id!==id)];mine.last=id;
-   setEditing(false);resetFilters();sourceOptions($('sourceFilter').value==='own'?'own':'both');activate(bank,false);expanded.add(item.topic[0]);rememberNav();nav()
-  }else{
-   mine.edits[r.id]={title:t,answer:answer.value.trim()};setEditing(false);list();show(false)
+ const fields=el('div',undefined,'row editSource');form.append(fields);
+ const year=field(fields,'年份','year','input',r?.year);year.type='number';year.min=1900;year.max=2100;year.placeholder='可留空';
+ const origin=r?.source||'',parts=origin.match(/^(.*?)\s*(第\s*\d+\s*题.*)$/);
+ const source=field(fields,'地区 / 来源','source','input',parts?parts[1]:origin);source.parentElement.className='wide';source.placeholder='如安徽中考';
+ const number=field(fields,'题号','number','input',parts?.[2]);number.placeholder='可留空';
+ const grades=el('div',undefined,'gradeRow');form.append(grades);
+ const diff=gradeField(grades,'难度','diff',r?.diff??3),value=gradeField(grades,'价值','value',r?.value??3);
+ const areas={};
+ function focusArea(key){
+  target=key;for(const [k,area] of Object.entries(areas))area.classList.toggle('pasteHere',key===k)
+ }
+ function areaFor(key,caption){
+  const box=el('div',undefined,'mediaField'),head=el('div',undefined,'mediaHead'),label=el('label',caption);
+  areas[key]=box;box.dataset.area=key;form.append(box);box.append(head);
+  const file=el('input');file.type='file';file.multiple=true;file.accept='image/*';file.hidden=true;
+  const add=action('添加图片',()=>{focusArea(key);file.click()});add.type='button';add.prepend(icon('plus'));
+  head.append(label,add,file);file.onchange=()=>{addFiles(key,[...file.files]);file.value=''};
+  box.onfocusin=box.onpointerdown=()=>focusArea(key);
+  box.ondragover=e=>{if(Array.from(e.dataTransfer.types).includes('Files')){e.preventDefault();focusArea(key)}};
+  box.ondrop=e=>{e.preventDefault();focusArea(key);addFiles(key,transferredImages(e.dataTransfer))};
+  return [box,label]
+ }
+ const [stemBox,stemLabel]=areaFor('stemImages','题目');
+ if(local){
+  text=el('textarea');text.name='stem';text.id='editStem';text.value=r?.text||'';text.placeholder='输入题干或粘贴题图';text.rows=4;
+  stemLabel.htmlFor=text.id;stemBox.append(text)
+ }else{
+  const view=renderBody(r,{...q,pictures:(q.pictures||[]).filter(k=>!attachments.stemImages.includes(k))});
+  view.className='body stemOriginal';view.tabIndex=0;view.id='editStem';view.setAttribute('aria-label','原题，粘贴图片可添加题图');stemBox.append(view)
+ }
+ const [answerBox,answerLabel]=areaFor('answerImages','答案与解析');
+ const answer=el('textarea');answer.name='answer';answer.id='editAnswer';answer.rows=6;answer.value=q?.answer||'';
+ answer.placeholder='输入解析，或直接粘贴手写图片';answerLabel.htmlFor=answer.id;answerBox.append(answer);
+ if(q?.solutions?.length)answerBox.append(solutionMedia({...q,solutions:q.solutions.filter(k=>!attachments.answerImages.includes(k))}));
+ for(const [key,area] of Object.entries(areas)){
+  const strip=el('div',undefined,'editPics');area.append(strip);
+  function redraw(){
+   strip.replaceChildren();
+   attachments[key].forEach((name,i)=>{
+    const tile=el('div',undefined,'editPic'),img=image(name,added[name]?added:q.images);
+    const remove=action('移除',()=>{attachments[key].splice(i,1);delete added[name];redraw()});remove.type='button';
+    remove.setAttribute('aria-label','移除第 '+(i+1)+' 张'+(key==='stemImages'?'题图':'解析图'));
+    tile.append(img,remove);strip.append(tile)
+   })
   }
-  try{await save();toast('已保存到本机')}catch{}
+  area.redraw=redraw;redraw()
+ }
+ function addFiles(key,files){
+  if(submitting||!files.length)return;
+  focusArea(key);status.textContent='正在添加图片…';
+  queue=queue.then(async()=>{
+   for(const file of files){
+    if(!form.isConnected)return;
+    try{
+     const [name,data]=await asPicture(file);
+     if(!form.isConnected)return;
+     added[name]=data;attachments[key].push(name);areas[key].redraw();
+     if(!failed)status.textContent=(key==='stemImages'?'题图':'解析图')+'已添加';
+     if(!submitting)areas[key].querySelector('.editPic:last-child')?.scrollIntoView({block:'nearest'})
+    }catch{failed=true;status.textContent='图片无法读取，请重新粘贴'}
+   }
+  })
+ }
+ form.acceptPaste=e=>{
+  if(!e.clipboardData||submitting)return;
+  const files=transferredImages(e.clipboardData);if(!files.length)return;
+  e.preventDefault();addFiles(e.target.closest?.('[data-area]')?.dataset.area||target,files)
+ };
+ focusArea(target);status.textContent='可直接粘贴图片';$('paper').scrollTop=0;heading.focus({preventScroll:true});
+ form.onsubmit=async e=>{
+  e.preventDefault();if(submitting||committing)return;
+  submitting=true;commit.disabled=abort.disabled=true;
+  try{
+   await queue;
+   if(!form.isConnected)return;
+   if(failed){failed=false;status.textContent='有图片未添加，请重贴或再次保存';return}
+   const stem=(text?.value||'').trim();
+   if(local&&!stem&&!attachments.stemImages.length){text.focus();status.textContent='请填写题目或粘贴题图';return}
+   const t=heading.value.trim()||stem.slice(0,20)||r?.title||'图片题';
+   const location=source.value.trim(),no=number.value.trim();
+   let sourceText=[location,/^\d+$/.test(no)?'第'+no+'题':no].filter(Boolean).join(' ');
+   if(location===(parts?parts[1]:origin)&&no===(parts?.[2]||''))sourceText=origin;
+   const changes={diff:diff(),value:value(),year:+year.value,source:sourceText,...attachments};
+   const next={...mine,last:id};
+   if(local){
+    const item={id,title:t,topic:topic.value,type:kind.value,text:stem,answer:answer.value.trim(),local:true,full:true,...changes};
+    next.local=[item,...mine.local.filter(x=>x.id!==id)]
+   }else{
+    const patch={...record,...attachments};
+    for(const k of ['diff','value','source','year'])if(changes[k]!==r[k])patch[k]=changes[k];
+    if(t!==title(r))patch.title=t;
+    if(answer.value!==(q.answer||'').replace(/\r\n?/g,'\n'))patch.answer=answer.value.trim();
+    next.edits={...mine.edits,[id]:patch}
+   }
+   status.textContent='正在保存…';await commitPersonal(next,added);
+   setEditing(false);
+   if(local){resetFilters();sourceOptions($('sourceFilter').value==='own'?'own':'both');expanded.add(topic.value[0]);rememberNav()}
+   activate(bank,false);
+   toast(cur===id?'已保存到本机':'已保存，当前筛选条件下不显示该题')
+  }catch(err){status.textContent=err.name==='QuotaExceededError'?'本机存储空间不足，未保存':'未能保存，请重试'}
+  finally{submitting=false;commit.disabled=abort.disabled=false}
  }
 }
 function isLocal(r){
@@ -559,7 +768,7 @@ function setup(){
 
 function activate(newBank,restore=true){
  bank=newBank;mine.local=Array.isArray(mine.local)?mine.local.filter(isLocal):[];
- pool=[...mine.local,...bank.rows];byId=new Map(pool.map(r=>[r.id,r]));cache.clear();
+ pool=[...mine.local,...bank.rows.map(editedRow)];updateYears();byId=new Map(pool.map(r=>[r.id,r]));cache.clear();
  mine.bag=mine.bag.filter(id=>byId.has(id));mine.stars=mine.stars.filter(id=>byId.has(id));
  $('heading').value=mine.title;cur=mine.last;sourceOptions($('sourceFilter').value);if(restore)restoreNav();filter();
  $('chapters').querySelector('.leaf.current')?.scrollIntoView({block:'nearest'})
@@ -626,7 +835,7 @@ function wire(){
  $('locate').onclick=revealCurrent;
  $('upgrade').onclick=()=>$('upgradePanel').showModal();
  $('refresh').onclick=async()=>{try{await writing;location.reload()}catch{$('upgradePanel').close();toast('保存失败，请先备份')}};
- $('yr').add(new Option('全部年份',''));for(let y=2026;y>=2017;y--)$('yr').add(new Option(y+'年',y));
+
  for(let k of ['level','value']){
   $(k).add(new Option(k==='level'?'全部难度':'全部价值',''));for(let i=1;i<=5;i++)$(k).add(new Option(i+' 星',i))
  }
@@ -654,9 +863,11 @@ function wire(){
  };
  $('newItem').onclick=()=>editor();
  $('copy').onclick=async()=>{if(!answerText)return toast('这道题暂无文字解析');try{await navigator.clipboard.writeText(answerText);toast('解析已复制')}catch{toast('请选中解析后复制')}};
- $('deleteOwn').onclick=()=>{
+ $('deleteOwn').onclick=async()=>{
   let r=byId.get(cur);if(!r?.local||!confirm('删除这道自录题？'))return;
-  mine.local=mine.local.filter(x=>x.id!==cur);mine.last='';if(!mine.local.length)$('sourceFilter').value='exam';activate(bank,false);rememberNav();save()
+  const next={...mine,local:mine.local.filter(x=>x.id!==cur),last:'',bag:mine.bag.filter(k=>k!==cur),stars:mine.stars.filter(k=>k!==cur)};
+  try{await commitPersonal(next)}catch{return toast('删除未保存，请重试')}
+  if(!mine.local.length)$('sourceFilter').value='exam';activate(bank,false);rememberNav();save()
  };
  $('single').onclick=()=>exportPanel('single');
  $('exportChosen').onclick=()=>exportPanel('chosen');
@@ -703,18 +914,23 @@ function wire(){
  if(!bank||!confirm('移除本机缓存的题库？收藏和个人修改会保留。'))return;
  await dbOp(db,'active','delete');for(let i=0;i<=82;i++)await dbOp(db,bank.version+'/'+i,'delete');location.reload()
  };
- $('backup').onclick=()=>download(new Blob([JSON.stringify(mine)],{type:'application/json'}),'中考数学个人备份.json');
+ $('backup').onclick=async()=>{try{await backupPersonal()}catch(e){$('progress').textContent='备份失败。'+e.message}};
  $('restore').onclick=()=>$('load').click();
  $('load').onchange=async e=>{
- let f=e.target.files[0];e.target.value='';if(!f)return;
- try{let x=JSON.parse(await f.text());let local=x.local??[];if(!Array.isArray(local)||!local.every(isLocal)||new Set(local.map(r=>r.id)).size!==local.length)throw Error('自录题格式有误');let valid=new Set([...bank.rows,...local].map(r=>r.id));if(x.format!=='math-teacher-1'||![x.bag,x.stars].every(a=>Array.isArray(a)&&a.every(k=>valid.has(k)))||!x.edits||Object.entries(x.edits).some(([k,v])=>!valid.has(k)||typeof v?.answer!=='string'||typeof v?.title!=='string'))throw Error('备份与当前题库不匹配');
- if(!confirm('恢复这份收藏、解析、自录题和题单？当前记录会先下载备份。'))return;
- $('backup').click();await writing.catch(()=>{});await dbOp(db,'personal','put',x);mine=x;activate(bank);$('library').close()
- }catch(err){$('progress').textContent='恢复失败。'+err.message}
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{await restorePersonal(JSON.parse(await f.text()));}
+  catch(err){$('progress').textContent='恢复失败。'+err.message}
  };
- document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('drawer');if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='k'){e.preventDefault();$('q').focus()};return}if(e.target.matches('textarea,input,select')||document.querySelector('.menu:popover-open')||document.querySelector('dialog[open]')||!bank||ed)return;
+ document.addEventListener('paste',e=>{
+  if(ed&&!committing&&!document.querySelector('dialog[open]'))$('detail').querySelector('form')?.acceptPaste?.(e)
+ },true);
+  document.addEventListener('keydown',e=>{
+ if(ed&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+  e.preventDefault();$('detail').querySelector('form')?.requestSubmit();return
+ }
+ if(e.key==='Escape')document.body.classList.remove('drawer');if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='k'){e.preventDefault();$('q').focus()};return}if(e.target.matches('textarea,input,select')||document.querySelector('.menu:popover-open')||document.querySelector('dialog[open]')||!bank||ed)return;
  if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1)});
- window.onbeforeunload=e=>{if(ed||installing){e.preventDefault();e.returnValue=''}}
+ window.onbeforeunload=e=>{if(ed||installing||committing){e.preventDefault();e.returnValue=''}}
 }
 (async()=>{wire();try{db=await openDB();mine=await dbOp(db,'personal')||fresh();let active=await dbOp(db,'active');if(active)activate(active);
  if(hasLogin&&location.hash==='#github-import'){
