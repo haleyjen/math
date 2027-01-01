@@ -2,13 +2,60 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 (async()=>{
  const b=await chromium.launch({executablePath:cp.execSync('which google-chrome').toString().trim(),headless:true});
  try{
+
+ // Test the published login entry point in an empty browser context.
+ // No GitHub account, real sign-in, form submission or personal data is needed.
+ if(process.env.GITHUB_REPOSITORY==='haleyjen/math' && process.env.GITHUB_REF==='refs/heads/main'){
+  const prod='https://math-l5f5.netlify.app';
+  const page=await b.newPage();
+  page.setDefaultTimeout(20000);
+  const home=await page.goto(prod+'/');
+  assert.equal(home.status(),200,'Production should open without a Netlify account');
+  await page.waitForSelector('#library[open] #gateway');
+  assert.equal(await page.getAttribute('#gateway','href'),'/access/login');
+  assert.equal(await page.innerText('#gateway'),'用 GitHub 登录');
+  console.log('Published login button available');
+  const route=await page.request.get(prod+'/access/login',{maxRedirects:0});
+  console.log('Sign-in response',route.status());
+  assert.match(route.headers()['cache-control']||'',/no-store/);
+  const flow=route.headersArray().some(h=>h.name.toLowerCase()==='set-cookie'&&h.value.startsWith('__Host-math-flow=')&&/HttpOnly/i.test(h.value));
+  assert.ok(flow,'Secure sign-in flow cookie missing');
+  if(route.status()===200){
+   const body=await route.text();
+   assert.ok(body.includes('在 GitHub 创建私人应用')&&body.includes('https://github.com/settings/apps/new?state='),'Initial setup not available');
+   assert.ok(body.includes(prod+'/access/registered')&&body.includes(prod+'/access/callback'));
+   console.log('First-use registration form ready');
+  }else{
+   assert.equal(route.status(),303);
+   const redirect=new URL(route.headers().location);
+   assert.equal(redirect.origin+redirect.pathname,'https://github.com/login/oauth/authorize');
+   assert.equal(redirect.searchParams.get('redirect_uri'),prod+'/access/callback');
+   console.log('GitHub authorization redirect ready');
+  }
+  const denied=await page.request.post(prod+'/access/part?file=manifest.json',{headers:{Origin:prod,'X-Exam':'import'},maxRedirects:0});
+  assert.equal(denied.status(),403);
+  console.log('Anonymous import denied on production');
+  await page.close();
+ }
  const p=await b.newPage({viewport:{width:1380,height:860}});
  p.setDefaultTimeout(13000);
  let errors=[];p.on('pageerror',err=>{console.error(err.message);errors.push(err.message)});
  const url='https://haleyjen.github.io/math/';
  const res=await p.goto(url);assert.equal(res.status(),200);await p.waitForSelector('#library[open]');console.log('Public site opened');
+ const gate=await p.getAttribute('#gateway','href'),u=new URL(gate);
+ assert.equal(u.origin,'https://github.com');assert.equal(u.searchParams.get('return_to'),'/haleyjen/math-data/archive/refs/heads/main.zip');
+ const login=await p.request.get(gate,{maxRedirects:0}); console.log('GitHub login page status',login.status());assert.ok([200,301,302,303].includes(login.status()));
+ await p.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['bad'],'bad.txt'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))});
+ assert.match(await p.innerText('#progress'),/ZIP/);
  const anon=await p.request.get('https://api.github.com/repos/haleyjen/math-data/contents/manifest.json');
- assert.equal(anon.status(),404);console.log('Anonymous private-file request rejected');
+ // A rate-limited GitHub API response cannot establish repository privacy.
+ // Require a 404 on the actual file URL if the API refuses a runner's request.
+ if([403,429].includes(anon.status())){
+  console.log('GitHub API unavailable to anonymous runner; checking file visibility directly.');
+  const raw=await p.request.head('https://raw.githubusercontent.com/haleyjen/math-data/main/manifest.json',{maxRedirects:0});
+  assert.equal(raw.status(),404,'The raw data file must be hidden');
+ }else assert.equal(anon.status(),404);
+ console.log('Anonymous private-file request rejected');
  const archive=await p.evaluate(async()=>{
  const archiveName='example-main/';
  const count=9915,rows=Array.from({length:count},(_,i)=>({id:'p'+i,topic:i%2?'A1':'I1',title:'练习 '+i,text:'题目 '+i,source:'测试中考',year:2017+(i%10),type:'选择题',diff:1+i%5,value:1+i%5,part:Math.floor(i/120),stamp:'test'}));
@@ -21,21 +68,21 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  }
  files.push([archiveName+'manifest.json',JSON.stringify(meta)]);
  const zip=docZip(files);
- const dt=new DataTransfer();dt.items.add(new File([zip],'fixture.zip'));document.querySelector('#file').files=dt.files;document.querySelector('#file').dispatchEvent(new Event('change'));return zip.size
+ const dt=new DataTransfer();dt.items.add(new File([zip],'fixture.zip'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));return zip.size
  });
  try{await p.waitForSelector('#library:not([open])',{state:'attached',timeout:30000})}catch(e){console.log(await p.innerText('#progress'));throw e}
  console.log('ZIP imported',archive);assert.equal(await p.evaluate(()=>bank.complete),9915);
  await p.click('#multi');await p.locator('#results button').nth(0).click();await p.locator('#results button').nth(2).click({modifiers:['Shift']});await p.click('#multi');assert.equal(await p.innerText('#total'),'3');
- await p.click('#star');await p.reload();await p.waitForSelector('#results button');assert.equal(await p.innerText('#total'),'3');console.log('Selection survived reload');
+ await p.click('#star');await p.reload();await p.waitForSelector('#results button');assert.equal(await p.innerText('#total'),'3');assert.equal(await p.isVisible('#library'),false);console.log('ZIP drop and selection survived reload');
  await p.click('#basket');for(const id of ['student','teacher']){
  const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)]);
  const f=await dl.path();cp.execFileSync('unzip',['-t',f]);const doc=cp.execFileSync('unzip',['-p',f,'word/document.xml']).toString();assert.equal(doc.includes('测试解析'),id==='teacher');assert.equal(doc.match(/例 \d/g).length,3)
  }
- await p.click('#closeBag');await p.click('#auto');await p.click('#assemble');assert.equal(await p.textContent('#total'),'18');await p.click('#closeBag');
+ await p.click('#closeBag');if(await p.locator('#gear').count())await p.click('#gear');await p.click('#auto');await p.click('#assemble');assert.equal(await p.textContent('#total'),'18');await p.click('#closeBag');
  await p.setViewportSize({width:390,height:844});await p.locator('#results button').first().click();await p.waitForSelector('#paper h1');assert.deepEqual(errors,[]);console.log('DOCX, quick selection and phone layout passed')
 
  await p.setViewportSize({width:1320,height:840});
- await p.click('#db');
+ if(await p.locator('#gear').count())await p.click('#gear');await p.click('#db');
  const installed=await p.evaluate(async()=>{
   const files=[],base='数学题库Plus/题库资源/';
   async function add(n,details,images={}){
