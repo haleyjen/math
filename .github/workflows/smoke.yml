@@ -6,6 +6,13 @@ on:
     paths:
       - .github/workflows/smoke.yml
       - tests/site.cjs
+      - tests/oauth.mjs
+      - server/**
+      - netlify/functions/**
+      - app.js
+      - core.js
+      - index.html
+      - package.json
 permissions:
   contents: read
 jobs:
@@ -18,5 +25,7 @@ jobs:
           persist-credentials: false
       - name: Install browser test client
         run: npm install --ignore-scripts --no-save --no-package-lock playwright-core@1.52.0
+      - name: Exercise login service with mock identities and test private-repository access controls
+        run: node server/build.mjs && node --test tests/oauth.mjs
       - name: Check public launch and private access using synthetic data only
         run: node tests/site.cjs

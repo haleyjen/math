@@ -125,10 +125,15 @@ function build(pool,request,old){
  return added
 }
 
+const hasLogin=document.documentElement.dataset.auth==='github';
 function setup(){
  $('library').classList.toggle('loaded',!!bank);
  $('greeting').textContent=bank?'管理本机题库':'打开你的题库';
  $('lead').textContent=bank?'题库已经保存在这台设备上。如需更新，打开新版本即可，收藏和修改会保留。':'第一次使用？用有权限的 GitHub 账号下载一次，把 ZIP 拖到这里。以后在本机直接打开。';
+ if(hasLogin){
+  $('lead').textContent=bank?'本机已有题库，日常选题无需重复登录。登录可读取最新私库，保留本机收藏和修改。':'授权后自动读取你的私人题库，首次载入需要一些时间。以后在本机直接打开。';
+  $('gateway').textContent=bank?'通过 GitHub 更新题库':'用 GitHub 登录';
+ }
  $('closeDb').disabled=!bank;$('remove').disabled=$('restore').disabled=$('backup').disabled=!bank;
  $('progress').textContent=bank?'本机索引 '+num(bank.rows.length)+' 题，资料齐全 '+num(bank.complete)+' 题。':'';
  if(!$('library').open)$('library').showModal()
@@ -210,5 +215,28 @@ function wire(){
  if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1)});
  window.onbeforeunload=e=>{if(ed||installing){e.preventDefault();e.returnValue=''}}
 }
-(async()=>{wire();try{db=await openDB();mine=await dbOp(db,'personal')||fresh();let active=await dbOp(db,'active');if(active)activate(active);else setup()}
+(async()=>{wire();try{db=await openDB();mine=await dbOp(db,'personal')||fresh();let active=await dbOp(db,'active');if(active)activate(active);
+ if(hasLogin&&location.hash==='#github-import'){
+  history.replaceState(null,'',location.pathname);
+  setup();await loadFromGitHub()
+ }else if(!active)setup()}
 catch(e){$('paper').textContent='无法打开本机存储，请允许浏览器保存网站数据。'+e.message}})()
+
+async function loadFromGitHub(){
+ const dlg=$('library');
+ installing=true;
+ dlg.setAttribute('aria-busy','true');
+ $('gateway').hidden=true;
+ for(let b of dlg.querySelectorAll('button'))b.disabled=true;
+ $('progress').textContent='正在读取私库…';
+ try{
+  const current=await install(db,null,(n,m)=>$('progress').textContent='正在载入并检查题目　'+n+' / '+m);
+  activate(current);dlg.close();toast('已载入 '+num(current.rows.length)+' 条索引，资料齐全 '+num(current.complete)+' 道。')
+ }catch(e){$('progress').textContent='原有题库已保留。'+e.message}
+ finally{
+  installing=false;dlg.removeAttribute('aria-busy');$('gateway').hidden=false;
+  for(let b of dlg.querySelectorAll('button'))b.disabled=false;
+  $('closeDb').disabled=$('restore').disabled=$('backup').disabled=$('remove').disabled=!bank;
+  fetch('/access/finish',{method:'POST',headers:{'X-Exam':'import'},credentials:'same-origin',redirect:'error',cache:'no-store'}).catch(()=>{})
+ }
+}

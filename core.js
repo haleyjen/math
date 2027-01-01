@@ -89,7 +89,7 @@ function dbOp(db,key,mode='get',data){return new Promise((ok,bad)=>{
  t.oncomplete=()=>ok(r.result);t.onabort=()=>bad(t.error);t.onerror=()=>bad(t.error)
 })}
 async function install(db,file,progress){
- const {files,read}=await zipReader(file),legacy=files.has('题库资源/7000.js'),rows=[];
+ const {files,read}=file===null?remoteBank():await zipReader(file),legacy=files.has('题库资源/7000.js'),rows=[];
  let meta=null,prev=await dbOp(db,'active');
  if(legacy){
  for(let n=7000;n<=7004;n++){let [a]=await oldPart(read,n);rows.push(...a.map(bySource).filter(Boolean))}
@@ -122,4 +122,24 @@ async function install(db,file,progress){
  if(prev)for(let i=0;i<=82;i++)await dbOp(db,prev.version+'/'+i,'delete').catch(()=>{});
  return head
  }catch(e){for(let k of written)await dbOp(db,k,'delete').catch(()=>{});throw e}
+}
+
+function remoteBank(){
+ if(document.documentElement.dataset.auth!=='github')throw Error('当前地址没有开通 GitHub 授权。');
+ let seen=0;
+ async function read(path){
+  if(!/^(?:manifest\.json|catalog\/\d{2}\.json|data\/\d{3}\.json)$/.test(path))throw Error('题库路径异常');
+  let resp;
+  for(let i=0;i<3;i++){
+   try{resp=await fetch('/access/part?file='+encodeURIComponent(path),{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'X-Exam':'import'}});
+    if(resp.status===403||resp.status===401)break;
+    if(resp.ok){let s=await resp.text();JSON.parse(s);
+     seen++;if(seen<=15)document.getElementById('progress').textContent='正在读取题库目录　'+seen+' / 15';
+     return s}
+   }catch{}
+   await new Promise(resolve=>setTimeout(resolve,650*(i+1)))
+  }
+  throw Error(resp?.status===403||resp?.status===401?'授权过期，请重新登录 GitHub。':'私库读取中断，请稍后重新登录。');
+ }
+ return {read,files:new Set()}
 }
