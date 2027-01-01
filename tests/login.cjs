@@ -88,6 +88,66 @@ const assert = require('node:assert/strict');
  await p.click('#exportPanel .close');
  await p.click('#edit');await p.fill('#detail form input','新标题');
  await p.click('#detail form .blue');await p.waitForSelector('#detail .ratings');assert.equal(await p.innerText('#detail h1'),'新标题');
+
+ // The synthetic bank has no external data. Verify editing on an existing exam item.
+ const pastePicture=async selector=>{
+  await p.locator(selector).evaluate(async node=>{
+   const canvas=document.createElement('canvas');canvas.width=120;canvas.height=45;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#246';ctx.fillRect(0,0,120,45);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+   const transfer=new DataTransfer();transfer.items.add(new File([blob],'clipboard.png',{type:'image/png'}));
+   const event=new ClipboardEvent('paste',{clipboardData:transfer,cancelable:true,bubbles:true});
+   node.dispatchEvent(event);if(!event.defaultPrevented)throw Error('Paste was not handled')
+  })
+ };
+ await p.selectOption('#level','');await p.selectOption('#value','');
+ const editedId=await p.evaluate(()=>cur);
+ await p.click('#edit');
+ await p.fill('input[name=year]','2016');await p.fill('input[name=source]','测试地区');
+ await p.fill('input[name=number]','17');await p.click('[aria-label="难度 4"].plain');await p.click('[aria-label="价值 5"].plain');
+ await pastePicture('input[name=title]');
+ await p.waitForSelector('[data-area=answerImages] .editPic');
+ await pastePicture('#editStem');
+ await p.keyboard.press('Control+s');
+ await p.waitForSelector('#detail .ratings');
+ assert.equal(await p.innerText('#source'),'2016年 · 测试地区 第17题');
+ assert.equal(await p.locator('#detail .body img').count(),1);
+ assert.equal(await p.locator('#detail img').count(),2);
+ assert.equal(await p.locator('#detail .worth i.lit').count(),5);
+ assert.equal(await p.locator('#detail .difficulty i.lit').count(),4);
+ assert.equal(await p.evaluate(()=>bank.rows.find(r=>r.id===cur).value),3);
+ for(const [selector,expected] of [['#expStudent',1],['#expTeacher',2]]){
+  await p.click('#single');
+  const [doc]=await Promise.all([p.waitForEvent('download'),p.click(selector)]);
+  const paths=cp.execFileSync('unzip',['-Z1',await doc.path()]).toString().split('\n');
+  assert.equal(paths.filter(n=>n.startsWith('word/media/')).length,expected)
+ }
+ await p.reload();await p.waitForSelector('#detail .ratings');
+ assert.equal(await p.evaluate(()=>cur),editedId);
+ assert.equal(await p.locator('#detail img').count(),2);
+ await p.click('#filters');await p.selectOption('#yr','2016');await p.keyboard.press('Escape');
+ await p.selectOption('#value','5');await p.selectOption('#level','4');
+ assert.deepEqual(await p.evaluate(()=>items.map(r=>r.id)),[editedId]);
+ await p.click('#edit');await p.fill('input[name=year]','2021');
+ await p.locator('.editPic button').first().click();
+ await p.click('.entry-actions button:not(.blue)');await p.waitForSelector('#detail .ratings');
+ assert.equal(await p.locator('#detail img').count(),2);
+ assert.equal(await p.innerText('#source'),'2016年 · 测试地区 第17题');
+ console.log('Exam metadata, rating, image paste, filtered search, cancel, reload and student/teacher Word images passed');
+ await p.click('#gear');await p.click('#db');
+ const [backup]=await Promise.all([p.waitForEvent('download'),p.click('#backup')]);
+ const copy=fs.readFileSync(await backup.path());
+ assert.equal(Object.keys(JSON.parse(copy.toString()).imageFiles).length,2);
+ await p.click('#closeDb');await p.click('#edit');
+ await p.locator('.editPic button').first().click();await p.click('.entry-actions .blue');await p.waitForSelector('#detail .ratings');
+ assert.equal(await p.locator('#detail img').count(),1);
+ await p.click('#gear');await p.click('#db');
+ p.once('dialog',d=>d.accept());
+ await p.setInputFiles('#load',{name:'test.json',mimeType:'application/json',buffer:copy});
+ await p.waitForSelector('#library',{state:'hidden'});await p.waitForSelector('#detail .body img');
+ assert.equal(await p.locator('#detail img').count(),2);
+ console.log('Personal backup and restore with pasted pictures passed');
+
  await p.click('#newItem');await p.locator('#detail textarea').first().fill('测试自录题');
  await p.click('#detail form .blue');await p.waitForSelector('#detail .ratings');
  assert.equal(await p.innerText('#detail h1'),'测试自录题');
@@ -108,6 +168,11 @@ const assert = require('node:assert/strict');
  await p.setViewportSize({width:1366,height:798});
  assert.equal(await p.evaluate(()=>document.querySelector('.logo img').naturalWidth),256);
  console.log('Directory, exact categories, selection, editing, local data, export, mobile drawer and favicon passed');
+ await p.click('#newItem');await pastePicture('#editStem');await pastePicture('#editAnswer');
+ await p.click('.entry-actions .blue');await p.waitForSelector('#detail .ratings');
+ assert.equal(await p.locator('#detail img').count(),2);
+ assert.equal(await p.innerText('#detail h1'),'图片题');
+ console.log('Image-only local entry with pasted solution passed');
  await p.click('#gear');await p.click('#db');fail=true;await p.click('#gateway');
  await p.getByText('授权过期',{exact:false}).waitFor({state:'visible'});
  assert.equal(await p.evaluate(async()=>{let x=await dbOp(db,'active');return x.version===bank.version&&x.complete===360}),true);
