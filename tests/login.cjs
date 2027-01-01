@@ -18,9 +18,9 @@ const assert = require('node:assert/strict');
   files[path]={part:n,images:{},questions:Object.fromEntries(rows.filter(r=>r.part===n).map(r=>[r.id,{html:'<p>样例</p>',answer:'说明',pictures:[],solutions:[]}]))}
  }
  await p.route('**/*',async route=>{
-  let req=route.request(),url=new URL(req.url);
+  let req=route.request(),url=new URL(req.url());
   assert.equal(url.origin,origin);
-  if(url.pathname==='/access/login')return route.fulfill({status:302,headers:{location:origin+'/#github-import'}});
+  if(url.pathname==='/access/login')return route.fulfill({contentType:'text/html',body:"<script>location.replace('/#github-import')</script>"});
   if(url.pathname==='/access/finish'){finished++;return route.fulfill({status:204})}
   if(url.pathname==='/access/part'){
    assert.equal(req.method(),'POST');assert.equal(req.headers()['x-exam'],'import');
