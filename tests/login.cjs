@@ -38,7 +38,7 @@ const assert = require('node:assert/strict');
  assert.equal(await p.evaluate(()=>bank.complete),360);assert.equal(parts,5);
  await p.click('#star');await p.reload();await p.waitForSelector('#paper h1');assert.equal(parts,5);assert.ok(finished>=1);
  await p.click('#db');fail=true;await p.click('#gateway');
- await p.waitForFunction(()=>document.getElementById('progress').textContent.includes('授权过期'));
+ await p.getByText('授权过期',{exact:false}).waitFor({state:'visible'});
  assert.equal(await p.evaluate(async()=>{let x=await dbOp(db,'active');return x.version===bank.version&&x.complete===360}),true);
  assert.deepEqual(errors,[]);console.log('Login client automatic import, remembered offline copy and interruption recovery passed')
  }finally{await browser.close()}
