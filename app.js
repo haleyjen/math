@@ -126,9 +126,12 @@ function build(pool,request,old){
 }
 
 function setup(){
+ $('library').classList.toggle('loaded',!!bank);
+ $('greeting').textContent=bank?'管理本机题库':'打开你的题库';
+ $('lead').textContent=bank?'题库已经保存在这台设备上。如需更新，打开新版本即可，收藏和修改会保留。':'第一次使用？用有权限的 GitHub 账号下载一次，把 ZIP 拖到这里。以后在本机直接打开。';
  $('closeDb').disabled=!bank;$('remove').disabled=$('restore').disabled=$('backup').disabled=!bank;
  $('progress').textContent=bank?'本机索引 '+num(bank.rows.length)+' 题，资料齐全 '+num(bank.complete)+' 题。':'';
- $('library').showModal()
+ if(!$('library').open)$('library').showModal()
 }
 function activate(newBank){
  bank=newBank;byId=new Map(bank.rows.map(r=>[r.id,r]));cache.clear();
@@ -173,14 +176,22 @@ function wire(){
  };
  $('db').onclick=setup;$('closeDb').onclick=()=>$('library').close();$('library').oncancel=e=>{if(!bank||installing)e.preventDefault()};
  $('pick').onclick=()=>$('file').click();
- $('file').onchange=async e=>{
- let f=e.target.files[0];e.target.value='';if(!f||!leave())return;
+ $('file').onchange=e=>{let f=e.target.files[0];e.target.value='';openLocal(f)};
+ const dlg=$('library');
+ dlg.addEventListener('dragover',e=>{e.preventDefault();if(!installing){dlg.classList.add('dragging');e.dataTransfer.dropEffect='copy'}});
+ dlg.addEventListener('dragleave',e=>{if(!dlg.contains(e.relatedTarget))dlg.classList.remove('dragging')});
+ dlg.addEventListener('drop',e=>{e.preventDefault();dlg.classList.remove('dragging');if(installing)return;
+ if(e.dataTransfer.files.length!==1){$('progress').textContent='请一次拖入一个 ZIP 文件。';return}
+ openLocal(e.dataTransfer.files[0])});
+ async function openLocal(f){
+ if(!f||installing||!leave())return;
+ if(!/\.zip$/i.test(f.name)){$('progress').textContent='请选择 ZIP 文件，文件夹无需拖入。';return}
  let dialog=$('library');for(let b of dialog.querySelectorAll('button'))b.disabled=true;
- installing=true;$('progress').textContent='核对题库目录与题源…';
+ dialog.setAttribute('aria-busy','true');installing=true;$('progress').textContent='核对题库目录与题源…';
  try{let active=await install(db,f,(i,n)=>{$('progress').textContent='核对分卷与插图　'+i+' / '+n});
  activate(active);dialog.close();toast('索引 '+num(active.rows.length)+' 题，齐全 '+num(active.complete)+' 题')}
  catch(e){$('progress').textContent='没有替换原题库。'+e.message}
- finally{installing=false;for(let b of dialog.querySelectorAll('button'))b.disabled=false;$('closeDb').disabled=$('restore').disabled=$('remove').disabled=$('backup').disabled=!bank}
+ finally{dialog.removeAttribute('aria-busy');installing=false;for(let b of dialog.querySelectorAll('button'))b.disabled=false;$('closeDb').disabled=$('restore').disabled=$('remove').disabled=$('backup').disabled=!bank}
  };
  $('remove').onclick=async()=>{
  if(!bank||!confirm('移除本机缓存的题库？收藏和个人修改会保留。'))return;

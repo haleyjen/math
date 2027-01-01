@@ -18,12 +18,14 @@
 <article id="paper"></article><footer><button id="up">上一题</button><button id="down">下一题</button><button id="same">同类题</button><button class="blue" id="add">加入讲义</button></footer></section>
 </main>
 <dialog id="library"><div class="row"><div class="logo"><i>∠</i> 中考数学</div><button id="closeDb">关闭</button></div>
-<div class="intro"><small>2017 — 2026　/　教师选题</small><h1>打开你的十年真题库</h1>
-<p>首次使用，选择已下载的 <b>4.0 教师版主包</b>，自动只取中考真题。无需解压，也不用下载配图上下册。</p>
-<button id="pick" class="blue large">打开题库 ZIP</button>
-<p id="progress" role="status"></p></div>
-<div class="box"><b>从 GitHub 取回题库</b><p>登录有权限的账号，<a href="https://github.com/haleyjen/math-data/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">下载私库 ZIP ↗</a>，再点上方按钮打开。部分资料缺图或缺解析时，默认只显示资料齐全的题目。</p></div>
-<p class="note">题目和个人修改保存在这台设备的浏览器中。请在个人设备使用，清理浏览器数据前请备份。</p><div class="row manage"><button id="backup">导出个人备份</button><button id="restore">恢复备份</button><button id="remove">移除本机题库</button></div></dialog>
+<div class="intro"><small>2017 — 2026　/　十年真题</small>
+<h1 id="greeting">打开你的题库</h1>
+<p id="lead">第一次使用？用有权限的 GitHub 账号下载一次，把 ZIP 拖到这里。以后在本机直接打开。</p>
+<a class="gateway" id="gateway" target="_blank" rel="noopener noreferrer" href="https://github.com/login?return_to=%2Fhaleyjen%2Fmath-data%2Farchive%2Frefs%2Fheads%2Fmain.zip">前往 GitHub 获取题库 ↗</a>
+<p class="direct" id="direct">已登录 GitHub？<a target="_blank" rel="noopener noreferrer" href="https://github.com/haleyjen/math-data/archive/refs/heads/main.zip">直接下载私库 ZIP</a></p>
+<button id="pick" type="button"><b>拖入 ZIP 或点此选择</b><span>支持 GitHub 私库包和 4.0 教师版主包，无需解压</span></button>
+<p id="progress" role="status" aria-live="polite"></p></div>
+<p class="note" id="localHelp">仅在个人设备上使用。题库、收藏和修改保存在此浏览器中，清除站点数据前请先备份。</p><div class="row manage"><button id="backup">导出个人备份</button><button id="restore">恢复备份</button><button id="remove">移除本机题库</button></div></dialog>
 <dialog id="folder"><div class="row"><h2>讲义夹</h2><button id="closeBag">返回选题</button></div><input id="heading" value="中考数学精选练习" aria-label="讲义名称"><div id="picked"></div><p class="note" id="bagInfo"></p><div class="row"><button id="empty">清空</button><button id="student" class="blue">学生版 Word</button><button id="teacher">教师版 Word</button></div></dialog>
 <dialog id="build"><h2>快速组卷</h2><p>从当前筛选结果中选题。同类题优先挑一道，保留讲义夹中已有的题目。</p><div class="row" id="counts"></div><p class="note">基础 1–2 星 · 中档 3 星 · 提高 4–5 星</p><div class="row"><button id="cancelBuild">取消</button><button id="assemble" class="blue">加入讲义夹</button></div></dialog>
 <input id="file" type="file" accept=".zip" hidden><input id="load" type="file" accept=".json" hidden>
