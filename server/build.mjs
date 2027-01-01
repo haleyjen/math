@@ -1,7 +1,7 @@
 // Static Pages stays usable without a server. Only the Functions deployment enables OAuth.
 import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
 await mkdir('dist',{recursive:true});
-for(const f of ['word.js','core.js','app.js','app.css'])await copyFile(f,'dist/'+f);
+for(const f of ['word.js','core.js','app.js','app.css','zuoyebang.png'])await copyFile(f,'dist/'+f);
 const page=(await readFile('index.html','utf8'))
  .replace('<html lang="zh-CN">','<html lang="zh-CN" data-auth="github">')
  .replace("connect-src 'none'","connect-src 'self'")

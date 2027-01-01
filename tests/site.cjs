@@ -78,11 +78,11 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)]);
  const f=await dl.path();cp.execFileSync('unzip',['-t',f]);const doc=cp.execFileSync('unzip',['-p',f,'word/document.xml']).toString();assert.equal(doc.includes('测试解析'),id==='teacher');assert.equal(doc.match(/例 \d/g).length,3)
  }
- await p.click('#closeBag');await p.click('#auto');await p.click('#assemble');assert.equal(await p.textContent('#total'),'18');await p.click('#closeBag');
+ await p.click('#closeBag');if(await p.locator('#gear').count())await p.click('#gear');await p.click('#auto');await p.click('#assemble');assert.equal(await p.textContent('#total'),'18');await p.click('#closeBag');
  await p.setViewportSize({width:390,height:844});await p.locator('#results button').first().click();await p.waitForSelector('#paper h1');assert.deepEqual(errors,[]);console.log('DOCX, quick selection and phone layout passed')
 
  await p.setViewportSize({width:1320,height:840});
- await p.click('#db');
+ if(await p.locator('#gear').count())await p.click('#gear');await p.click('#db');
  const installed=await p.evaluate(async()=>{
   const files=[],base='数学题库Plus/题库资源/';
   async function add(n,details,images={}){

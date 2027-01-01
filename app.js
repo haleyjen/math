@@ -1,8 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id),num=x=>x.toLocaleString('zh-CN');
 const groups=Object.fromEntries(['数','式','方程与不等式','函数','几何基础','三角形','三角形提高','四边形','圆','概率与统计','综合专题'].map((s,i)=>[String.fromCharCode(65+i),s]));
-const fresh=()=>({format:'math-teacher-1',stars:[],bag:[],edits:{},last:'',title:'中考数学精选练习'});
-let mine=fresh(),db,bank,byId=new Map(),cur='',page=0,limit=40,items=[],fav=false,multi=false,anchor=null,ed=false,token=0,cache=new Map(),timer,writing=Promise.resolve(),installing=false;
+const fresh=()=>({format:'math-teacher-1',stars:[],bag:[],edits:{},last:'',title:'中考数学精选练习',local:[]});
+let mine=fresh(),db,bank,byId=new Map(),cur='',items=[],fav=false,multi=false,anchor=null,ed=false,token=0,cache=new Map(),timer,writing=Promise.resolve(),installing=false;
 function el(name,s,cls){let e=document.createElement(name);if(s!==undefined)e.textContent=s;if(cls)e.className=cls;return e}
 function button(s,f){let b=el('button',s);b.onclick=f;return b}
 function toast(s){clearTimeout(timer);let t=$('toast');t.textContent=s;t.hidden=false;timer=setTimeout(()=>t.hidden=true,3200)}
@@ -10,7 +10,7 @@ function download(data,name){let url=URL.createObjectURL(data),a=el('a');a.href=
 function save(){
  $('total').textContent=mine.bag.length;let copy=structuredClone(mine);
  writing=writing.catch(()=>{}).then(()=>dbOp(db,'personal','put',copy));
- writing.then(()=>$('state').textContent='本机已保存',()=>{$('state').textContent='保存失败，请备份';toast('存储空间或权限不足，请备份')});return writing
+ writing.then(()=>$('state').textContent='',()=>{$('state').textContent='保存失败，请备份';toast('存储空间或权限不足，请备份')});return writing
 }
 function image(name,images,w){
  let s=images[name];if(!s||!/^[a-z0-9]+\.(png|jpe?g|gif)$/i.test(name)||!/^[A-Za-z0-9+/=]+$/.test(s))throw Error('图片格式不支持或缺失');
@@ -35,74 +35,447 @@ function renderBody(r,q){
 function solutionMedia(q){let n=el('div');for(let k of q.solutions||[])n.append(image(k,q.images));return n}
 async function detail(r){
  let a={html:'',answer:r.answer||'',pictures:[],solutions:[],images:{}};
- if(r.full){let key=bank.version+'/'+r.part;if(!cache.has(key)){cache.set(key,dbOp(db,key));if(cache.size>4)cache.delete(cache.keys().next().value)}
+ if(r.local){a.html='';a.answer=r.answer||''}
+ else if(r.full){let key=bank.version+'/'+r.part;if(!cache.has(key)){cache.set(key,dbOp(db,key));if(cache.size>4)cache.delete(cache.keys().next().value)}
  let p=await cache.get(key);if(!p?.questions?.[r.id])throw Error('题目分卷不可用，请重新打开题库');
  a={...p.questions[r.id],images:p.images}}
  a.answer=mine.edits[r.id]?.answer??a.answer;return a
 }
 function title(r){return mine.edits[r.id]?.title||r.title}
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
-function leave(){if(!ed)return true;if(!confirm('放弃未保存的编辑？'))return false;ed=false;return true}
+function leave(){if(!ed)return true;if(!confirm('放弃未保存的编辑？'))return false;ed=false;setEditing(false);return true}
 function clean(s){return String(s).toLowerCase().replace(/[\s·，。,.、\-]/g,'')}
+
+// Stable codes in the 3.4 knowledge directory, ordered by teaching sequence.
+const topics={
+ "A13": "正负数与基准量",
+ "A15": "有理数的分类与零",
+ "A1": "实数分类 · 有理数与无理数",
+ "A16": "相反数与多重符号",
+ "A17": "倒数与乘积关系",
+ "A2": "数轴读数与符号判断",
+ "A19": "有理数的大小比较",
+ "A11": "实数的大小比较",
+ "A12": "根式估值与整数范围",
+ "A5": "近似数与科学记数法",
+ "A18": "绝对值的定义与应用",
+ "A6": "绝对值的化简与分类讨论",
+ "A7": "绝对值的几何意义与最值",
+ "A8": "数轴动点",
+ "A9": "动角问题",
+ "A3": "平方根与算术平方根",
+ "A20": "立方根",
+ "A4": "有理数的基本运算",
+ "A21": "含实数的混合运算",
+ "A14": "非负数的性质与综合",
+ "A10": "整数与整除问题",
+ "A22": "实数的运算与大小比较",
+ "B1": "代数式的表示与求值",
+ "B2": "整式的概念与加减",
+ "B3": "幂的运算与整式乘除",
+ "B4": "乘法公式",
+ "B15": "整体代入与代数式变形",
+ "B5": "因式分解的基本方法",
+ "B6": "十字相乘、分组与配凑",
+ "B7": "因式定理与多项式长除法",
+ "B8": "因式分解与整式综合",
+ "B17": "零指数幂与负整数指数幂",
+ "B9": "分式的定义与性质",
+ "B10": "分式的运算与化简求值",
+ "B16": "分式等式变形与整体代入",
+ "B11": "分式方程的解法与检验",
+ "B12": "分式方程的应用",
+ "B13": "二次根式的定义与性质",
+ "B14": "二次根式的四则运算",
+ "C1": "等式性质与一元一次方程",
+ "C2": "二元一次方程组",
+ "C3": "三元一次方程组",
+ "C4": "一元二次方程的解法",
+ "C5": "根的判别式与韦达定理",
+ "C6": "方程与方程组的应用",
+ "C16": "工效、行程与差量法",
+ "C7": "不等式的性质与解法",
+ "C8": "一元一次不等式组",
+ "C9": "不等式的应用与方案选择",
+ "C10": "含参方程与分类讨论",
+ "C11": "不定方程与整数解",
+ "C13": "高次方程与换元降次",
+ "C14": "非线性方程组",
+ "C15": "无理方程与增根检验",
+ "C12": "均值不等式与柯西不等式",
+ "D1": "平面直角坐标系",
+ "D2": "函数的定义与图像",
+ "D3": "一次函数的解析式与性质",
+ "D4": "一次函数与方程、不等式",
+ "D5": "一次函数的实际应用",
+ "D6": "一次函数的图像变换与几何综合",
+ "D7": "反比例函数的解析式与性质",
+ "D8": "反比例函数与一次函数",
+ "D9": "反比例函数中 k 的几何意义与综合",
+ "D10": "二次函数的解析式、图像与性质",
+ "D11": "二次函数与方程、不等式",
+ "D12": "二次函数的实际应用",
+ "D13": "二次函数的图像变换",
+ "D14": "二次函数的比大小与区间最值",
+ "D15": "二次函数的长度与周长",
+ "D16": "二次函数的面积问题",
+ "D17": "二次函数的角度问题",
+ "D18": "二次函数的存在性问题",
+ "D19": "二次函数与整数及综合性质",
+ "E1": "几何图形、展开图与三视图",
+ "E8": "空间几何体的度量",
+ "E2": "线段的认识与计算",
+ "E3": "角度的认识与计算",
+ "E4": "相交线与平行线",
+ "E5": "轴对称、平移与旋转",
+ "E6": "尺规作图与网格作图",
+ "E7": "垂直平分线与轴对称性质",
+ "F1": "三角形的边角关系",
+ "F2": "中线、角平分线与高",
+ "F3": "等腰三角形与等边三角形",
+ "F4": "直角三角形的性质",
+ "F5": "勾股定理及其逆定理",
+ "F13": "三角形的五心",
+ "F14": "三角形中位线",
+ "F6": "全等三角形的性质与判定",
+ "F7": "比例线段与平行线分线段成比例",
+ "F8": "相似三角形的性质与判定",
+ "F9": "位似",
+ "F10": "锐角三角函数与特殊角",
+ "F11": "解直角三角形及其应用",
+ "F12": "正弦定理与余弦定理",
+ "G1": "全等辅助线与 SSA 问题",
+ "G2": "中点与倍长中线",
+ "G3": "截长补短",
+ "G4": "全等构造与三大变换",
+ "G5": "一线三等角与弦图",
+ "G6": "手拉手、脚拉脚与旋转全等",
+ "G7": "非圆的对角互补、半角与折叠",
+ "G8": "A 字形与 8 字形相似",
+ "G9": "母子相似与射影定理",
+ "G10": "旋转相似与多组相似",
+ "G11": "固定变换下的轨迹 · 瓜豆原理",
+ "G12": "三角形综合与特殊模型",
+ "H1": "多边形的内角和与外角和",
+ "H2": "平行四边形",
+ "H3": "矩形",
+ "H4": "菱形",
+ "H5": "正方形",
+ "H6": "梯形",
+ "H7": "中点四边形与垂美四边形",
+ "H8": "四边形的折叠、旋转与综合",
+ "I1": "圆的定义与基本性质",
+ "I2": "弧、弦、圆心角的关系",
+ "I3": "垂径定理",
+ "I4.1": "圆内接四边形对角互补",
+ "I4.2": "同弧所对圆周角相等",
+ "I4.3": "直径与直角",
+ "I4.4": "圆心角、弧与圆周角",
+ "I5": "点、直线与圆的位置关系",
+ "I6": "切线的性质与判定",
+ "I7": "切线长定理与三角形的内切圆",
+ "I8": "正多边形与圆",
+ "I9": "弧长、扇形面积与圆锥展开",
+ "I10": "圆幂定理",
+ "I11": "辅助圆与四点共圆",
+ "I12": "直线与圆的方程",
+ "I13": "圆的综合证明与计算",
+ "I14": "动圆与圆上最值",
+ "I15": "圆与圆的位置关系",
+ "J1": "数据收集、整理与统计图表",
+ "J2": "频数分布与数据分组",
+ "J3": "平均数、中位数与众数",
+ "J4": "极差、方差与标准差",
+ "J11": "四分位数与箱线图",
+ "J5": "统计分析与评价",
+ "J10": "多项统计量的综合比较",
+ "J6": "随机事件与简单概率",
+ "J7": "枚举法、列表法与树状图",
+ "J8": "用频率估计概率",
+ "J9": "统计与概率综合",
+ "K1": "新定义与阅读理解",
+ "K2": "程序与框图",
+ "K3": "动点与图像",
+ "K4": "数式与图形规律",
+ "K5": "几何最值与将军饮马",
+ "K6": "胡不归与阿氏圆",
+ "K7": "费马点与米勒圆",
+ "K8": "逆等线与轨迹探究",
+ "K9": "综合与实践",
+ "K10": "命题、逆命题与反例",
+ "K11": "数位关系与整除推理"
+};
+const paths={
+ "panel": "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M10 3v18",
+ "books": "M3 4h3v16H3zM9 4h3v16H9zM13 5l3-1 5 15-3 1z",
+ "folder": "M3 7V5a1.5 1.5 0 0 1 1.5-1.5h5l2.5 3h7A2 2 0 0 1 21 8.5V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+ "opened": "M3 17V6a2 2 0 0 1 2-2h4l3 3h6a2 2 0 0 1 2 2M3 18l2.5-7H22l-2.5 8H4z",
+ "left": "M14.5 6l-6 6 6 6",
+ "right": "M9.5 6l6 6-6 6",
+ "down": "M5 9l7 7 7-7",
+ "search": "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M16 16l5 5",
+ "notes": "M3 6l1.7 1.7L8 4M12 6h9M3 13l1.7 1.7L8 11m4 2h9M3 20l1.7 1.7L8 18m4 2h9",
+ "sliders": "M3 6h5m4 0h9M3 12h11m4 0h3M3 18h7m4 0h7M8 4v4m8 2v4m-5 2v4",
+ "sort": "M6 4v16m-4-4 4 4 4-4M11 5h10M11 9h7m-7 4h4",
+ "tune": "M3 6h3m6 0h9M3 17h9m6 0h3M12 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+ "star": "M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4z",
+ "edit": "M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4m-5 11h8",
+ "more": "M5 12h.01M12 12h.01M19 12h.01",
+ "plus": "M4 12h16m-8-8v16",
+ "export": "M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4",
+ "settings": "M10 2h4l.7 2.5 2.6 1.4 2.5-.6 2 3.5-1.9 2v2.7l1.8 1.9-2 3.4-2.5-.5-2.5 1.4L14 22h-4l-.7-2.4-2.6-1.4-2.5.6-2-3.5 1.9-2v-2.7L2.3 8.7l2-3.4 2.5.5 2.5-1.4zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0",
+ "refresh": "M3 10a9 9 0 0 1 15.7-4l2.3 2M21 3v5h-5m5 6a9 9 0 0 1-15.7 4L3 16m0 5v-5h5",
+ "close": "M5 5l14 14M5 19 19 5",
+ "check": "M4 12l5 5L20 6"
+};
+function icon(name,target=el('i')){
+ target.dataset.ico=name;target.setAttribute('aria-hidden','true');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':name==='more'?3.3:1.7,'stroke-linejoin':'round','stroke-linecap':'round'}))svg.setAttribute(k,v);
+ path.setAttribute('d',paths[name]);svg.append(path);target.replaceChildren(svg);return target
+}
+function action(label,fn,cls='plain'){let b=button(label,fn);b.className=cls;return b}
+function labelOf(key){return topics[key]||groups[key]||key||'全部题目'}
+let selected='',expanded=new Set(),pool=[],ready=[],available=[],start=0,end=0,answerText='',bookmarkSave;
+const narrow=()=>matchMedia('(max-width:1060px)').matches;
+const activeTopic=r=>!selected||(selected.length===1?r.topic[0]===selected:r.topic===selected);
+function rememberNav(){
+ try{localStorage.setItem('math.ui.tree',JSON.stringify({selected,expanded:[...expanded],compact:document.body.classList.contains('compact'),verified:$('verified').checked}))}catch{}
+}
+function restoreNav(){
+ try{
+  let opt=JSON.parse(localStorage.getItem('math.ui.tree'))||{};
+  selected=Object.hasOwn(topics,opt.selected)||Object.hasOwn(groups,opt.selected)?opt.selected:'';
+  expanded=new Set(Array.isArray(opt.expanded)?opt.expanded:[byId.get(mine.last)?.topic?.[0]||'A']);
+  document.body.classList.toggle('compact',!!opt.compact);
+  $('verified').checked=opt.verified!==false
+ }catch{expanded=new Set(['A'])}
+}
+function choose(key){
+ if(!bank||!leave())return;
+ if(key.length===1){if(expanded.has(key))expanded.delete(key);else expanded.add(key)}
+ else if(key)expanded.add(key[0]);
+ selected=key;cur='';rememberNav();filter();
+ if(key.length!==1||!narrow())document.body.classList.remove('drawer');
+ document.body.classList.remove('viewing')
+}
 function nav(){
- let n=$('chapters');n.replaceChildren();
- for(let [key,label] of Object.entries({'':'全部真题',...groups})){
- let b=button(label,()=>{if(!leave())return;$('cat').value=key;filter()});
- b.classList.toggle('current',$('cat').value===key);
- b.append(el('small',num(bank.rows.filter(r=>r.topic.startsWith(key)&&(!$('verified').checked||r.full)).length)));n.append(b)
- }}
+ const n=$('chapters'),y=n.scrollTop,counts=new Map();
+ for(const r of pool){if($('verified').checked&&!r.full)continue;
+  for(let key of ['',r.topic[0],r.topic])counts.set(key,(counts.get(key)||0)+1)
+ }
+ $('allCount').textContent=counts.get('')||0;
+ $('all').classList.toggle('active',!selected);
+ let branchList=document.createDocumentFragment();
+ for(let [key,label] of Object.entries(groups)){
+  const open=expanded.has(key),row=el('div',undefined,'branch'+(selected===key?' current':''));
+  const twist=action('',()=>{if(open)expanded.delete(key);else expanded.add(key);rememberNav();nav()},'twist');
+  twist.setAttribute('aria-label',(open?'收起':'展开')+label);
+  twist.setAttribute('aria-expanded',open);twist.append(icon(open?'down':'right'));
+  let b=action('',()=>choose(key),'group');b.dataset.topic=key;
+  b.setAttribute('aria-expanded',open);b.append(icon(open?'opened':'folder'),el('span',label),el('small',counts.get(key)||0));
+  row.append(twist,b);branchList.append(row);
+  if(open)for(let [code,name] of Object.entries(topics)){
+   if(code[0]!==key)continue;
+   let leaf=action('',()=>choose(code),'leaf'+(selected===code?' current':''));
+   leaf.dataset.topic=code;leaf.setAttribute('aria-current',selected===code?'true':'false');
+   leaf.append(el('span',name),el('small',counts.get(code)||0));branchList.append(leaf)
+  }
+ }
+ n.replaceChildren(branchList);n.scrollTop=y
+}
+function revealCurrent(){
+ const r=byId.get(cur);if(!r)return;
+ if(!leave())return;
+ expanded.add(r.topic[0]);selected=r.topic;document.body.classList.remove('compact');
+ if(narrow())document.body.classList.add('drawer');
+ rememberNav();filter();$('chapters').querySelector('.leaf.current')?.scrollIntoView({block:'nearest'})
+}
+function compare(mode){
+ return (a,b)=>mode==='asc'?a.diff-b.diff||b.value-a.value:mode==='desc'?b.diff-a.diff||b.value-a.value:
+  mode==='year'?b.year-a.year||b.value-a.value:b.value-a.value||b.year-a.year||a.diff-b.diff
+}
+function updateLabels(){
+ for(let id of ['level','value']){
+  let select=$(id);$(id+'Label').textContent=select.value?select.value+' 星':id==='level'?'难度':'价值';
+  select.parentElement.classList.toggle('active',!!select.value)
+ }
+ $('orderLabel').textContent=$('sort').selectedOptions[0].text;
+ $('filters').classList.toggle('active',!!($('yr').value||$('kind').value||!$('verified').checked));
+ $('all').title=$('verified').checked?'仅统计资料齐全的题目，可在更多筛选中更改':'全部题目';
+ pressed('favOnly',fav)
+}
 function filter(){
  if(!bank)return;
- let terms=$('q').value.split(/\s+/).map(clean).filter(Boolean),sort=$('sort').value;
- items=bank.rows.filter(r=>(!$('verified').checked||r.full)&&r.topic.startsWith($('cat').value)&&(!$('yr').value||r.year===+$('yr').value)&&(!$('kind').value||r.type===$('kind').value)&&(!$('level').value||r.diff===+$('level').value)&&(!fav||mine.stars.includes(r.id))&&terms.every(x=>clean([title(r),r.text,r.year,r.source,r.type,r.id,groups[r.topic[0]]].join(' ')).includes(x)));
- items.sort((a,b)=>(sort==='asc'?a.diff-b.diff||b.value-a.value:sort==='year'?b.year-a.year||b.value-a.value:b.value-a.value||b.year-a.year||a.diff-b.diff));
- let i=items.findIndex(x=>x.id===cur);if(i<0)cur=items[0]?.id||'';
- page=Math.floor(Math.max(0,i)/limit);anchor=null;nav();list();show();$('results').scrollTop=0
+ const terms=$('q').value.split(/\s+/).map(clean).filter(Boolean),stars=new Set(mine.stars);
+ const verify=$('verified').checked,yr=+$('yr').value,kind=$('kind').value,level=+$('level').value,value=+$('value').value;
+ items=pool.filter(r=>(!verify||r.full)&&activeTopic(r)&&(!yr||r.year===yr)&&(!kind||r.type===kind)&&(!level||r.diff===level)&&(!value||r.value===value)&&(!fav||stars.has(r.id))&&(!terms.length||terms.every(x=>clean([title(r),r.text,r.year,r.source,r.type,r.id,groups[r.topic[0]],topics[r.topic]].join(' ')).includes(x))));
+ items.sort(compare($('sort').value));
+ let idx=items.findIndex(x=>x.id===cur);if(idx<0)cur=items[0]?.id||'';
+ available=items.filter(r=>r.full).map(r=>r.id);
+ anchor=null;updateLabels();nav();list(true);show()
+}
+function resetFilters(){
+ for(let id of ['q','kind','yr','level','value'])$(id).value='';
+ $('sort').value='value';fav=false;$('verified').checked=true;selected=''
 }
 function toggle(k){mine.bag=mine.bag.includes(k)?mine.bag.filter(x=>x!==k):[...mine.bag,k]}
-function list(){
- let box=$('results');box.replaceChildren();$('found').textContent=num(items.length)+' 题';$('pages').textContent=items.length?(page+1)+' / '+Math.ceil(items.length/limit):'0 题';
- $('prev').disabled=page===0;$('next').disabled=(page+1)*limit>=items.length;
- if(!items.length)box.append(el('div','没有找到符合条件的题目。试试重置筛选。','blank'));
- for(let [j,r] of items.slice(page*limit,(page+1)*limit).entries()){
- let i=page*limit+j,chosen=mine.bag.includes(r.id);
- let b=button('',e=>{
- if(multi||e.shiftKey){
- if(e.shiftKey&&anchor!==null){let range=items.slice(Math.min(i,anchor),Math.max(i,anchor)+1);
- mine.bag=[...new Set(mine.bag.concat(range.filter(x=>x.full).map(x=>x.id)))];if(range.some(x=>!x.full))toast('跳过资料不完整的题目')}
- else {if(!r.full)return toast('请先补齐资料');toggle(r.id);anchor=i}
- save();list();if(!ed)show(false);return}
- if(!leave())return;anchor=i;cur=r.id;list();show();document.body.classList.add('viewing')
- });
- b.classList.toggle('selected',chosen);b.classList.toggle('here',r.id===cur);
- b.append(el('b',(chosen?'✓　':'')+title(r)),el('span',r.text),el('small',r.year+' '+r.source+'　难度 '+r.diff+'　价值 '+r.value+(r.full?'':'　待补全')));box.append(b)
- }}
-async function show(reset=true){
- let rev=++token,n=$('paper'),r=byId.get(cur),pos=items.findIndex(x=>x.id===cur),top=n.scrollTop;
- n.replaceChildren();ed=false;
- $('where').textContent=r?groups[r.topic[0]]+'　/　'+r.type:'';
- for(let id of ['star','same','add'])$(id).disabled=!r;
- $('edit').disabled=true;$('up').disabled=pos<=0;$('down').disabled=pos<0||pos>=items.length-1;
- if(!r){n.append(el('div','请调整筛选条件','blank'));return}
- mine.last=cur;save();$('add').disabled=!r.full;
- $('star').textContent=mine.stars.includes(cur)?'已收藏':'收藏';$('add').textContent=mine.bag.includes(cur)?'移出讲义':'加入讲义';
- try{let q=await detail(r);if(rev!==token)return;
- let head=el('h1',title(r)),ans=el('div',q.answer||'本卷解析待补全');ans.id='answer';
- n.append(head,el('div',r.year+' · '+r.source+'　难度 '+'★'.repeat(r.diff)+'　价值 '+'★'.repeat(r.value),'note'));
- if(!r.full)n.append(el('p','仅供检索，原始排版或配图尚未载入。可打开 4.0 教师版主压缩包补齐。','warn'));
- n.append(renderBody(r,q),el('h2','答案与解析'),ans,solutionMedia(q));n.scrollTop=reset?0:top;
- $('edit').disabled=false;$('edit').onclick=()=>{
- if(ed)return;ed=true;let t=el('input'),a=el('textarea'),actions=el('div',undefined,'row');
- t.value=title(r);a.value=q.answer;head.replaceWith(t);
- actions.append(button('取消',()=>show()),button('保存',()=>{
- if(!t.value.trim()||!a.value.trim())return toast('标题和解析不能为空');
- mine.edits[r.id]={title:t.value.trim(),answer:a.value.trim()};ed=false;list();show(false)
- }));ans.replaceWith(a,actions);a.focus()
+function favorite(id){
+ const set=new Set(mine.stars);if(set.has(id))set.delete(id);else set.add(id);
+ mine.stars=[...set];save();if(fav&&!ed)filter();else sync()
+}
+function sync(){
+ let picked=new Set(mine.bag),stars=new Set(mine.stars),count=available.reduce((c,id)=>c+Number(picked.has(id)),0);
+ $('checkAll').checked=!!available.length&&count===available.length;$('checkAll').indeterminate=count>0&&count<available.length;
+ $('checkAll').disabled=!available.length;
+ $('total').textContent=picked.size;$('exportChosen').disabled=!picked.size;
+ $('handout').disabled=!picked.size&&!available.length;
+ $('star').querySelector('span').textContent=stars.has(cur)?'已收藏':'收藏';pressed('star',stars.has(cur));
+ $('add').querySelector('span').textContent=picked.has(cur)?'取消勾选':'勾选本题';pressed('add',picked.has(cur));
+ for(let row of $('results').querySelectorAll('.result')){
+  let id=row.dataset.id;row.classList.toggle('selected',picked.has(id));row.classList.toggle('here',id===cur);
+  row.querySelector('input').checked=picked.has(id);row.querySelector('.mark input').checked=stars.has(id);
+  row.querySelector('button').setAttribute('aria-current',id===cur?'true':'false')
  }
+}
+function checkItem(i,shift){
+ let r=items[i];if(!r)return;
+ if(shift&&anchor!==null){
+  let range=items.slice(Math.min(i,anchor),Math.max(i,anchor)+1);
+  mine.bag=[...new Set(mine.bag.concat(range.filter(x=>x.full).map(x=>x.id)))];
+  if(range.some(x=>!x.full))toast('跳过资料不完整的题目')
+ }else{
+  if(!r.full)return toast('资料尚未补齐');toggle(r.id);anchor=i
+ }
+ save();sync()
+}
+function result(i){
+ let r=items[i],row=el('div',undefined,'result');row.dataset.id=r.id;
+ let cb=el('input');cb.type='checkbox';cb.disabled=!r.full;cb.setAttribute('aria-label','选择 '+title(r));cb.onclick=e=>checkItem(i,e.shiftKey);
+ let b=button('',e=>{
+  if(multi||e.shiftKey){checkItem(i,e.shiftKey);return}
+  if(!leave())return;anchor=i;cur=r.id;sync();show();document.body.classList.add('viewing')
+ });
+ let pre=el('span',undefined,'preview');pre.append(el('b',title(r)),' · '+r.text);
+ const stamps=el('span',undefined,'stamps');stamps.append(el('b','价值 '+r.value),'难度 '+r.diff);
+ if(!r.full)stamps.append(el('em','待补全'));
+ stamps.append(el('span',[r.year?r.year+'年':'',r.source.replace(/\s*第\s*\d+\s*题.*$/,'')].filter(Boolean).join(' · ')));
+ b.append(pre,stamps);
+ let mark=el('label',undefined,'mark'),star=el('input');star.type='checkbox';star.setAttribute('aria-label','收藏 '+title(r));star.onchange=()=>favorite(r.id);mark.append(star,icon('star'));
+ row.append(cb,b,mark);return row
+}
+function list(reset=false){
+ let box=$('results'),old=box.scrollTop,idx=Math.max(0,items.findIndex(x=>x.id===cur));
+ if(reset||idx<start||idx>=end){start=Math.max(0,idx-32);end=Math.min(items.length,start+72)}
+ $('found').textContent='共 '+items.length+' 题';let frag=document.createDocumentFragment();
+ if(!items.length){
+  let empty=el('div','没有符合条件的题目','blank');empty.append(el('br'),action('重置筛选',()=>$('reset').click()));frag.append(empty)
+ }
+ if(start)frag.append(action('查看前面的题目',()=>extend(-1),'plain loadMore'));
+ for(let i=start;i<end;i++)frag.append(result(i));
+ if(end<items.length)frag.append(action('加载更多',()=>extend(1),'plain loadMore'));
+ box.replaceChildren(frag);sync();box.scrollTop=reset?0:old;
+ if(reset&&idx>0)box.querySelector('.here')?.scrollIntoView({block:'nearest'})
+}
+function extend(direction){
+ let box=$('results'),before=box.scrollHeight,offset=box.scrollTop;
+ if(direction<0&&!start||direction>0&&end>=items.length)return;
+ if(direction<0)start=Math.max(0,start-40);else end=Math.min(items.length,end+40);
+ list();if(direction<0)box.scrollTop=offset+box.scrollHeight-before
+}
+
+function pretty(answer){
+ let a=el('div');a.id='answer';
+ for(let line of answer.split(/\r?\n/)){
+  let m=line.match(/^\s*(主要思路|应用考点|[①-⑳])[\s：:]*(.*)$/);
+  if(m){let row=el('div',undefined,m[1]==='主要思路'?'thought':m[1]==='应用考点'?'points':'step');row.append(el('b',m[1]),el('span',m[2]));a.append(row)}
+  else a.append(el('div',line,/^第.{1,8}[步问]/.test(line)?'phase':''))
+ }
+ return a
+}
+function setEditing(on){
+ ed=on;
+ for(const k of ['q','level','value','sort','filters','favOnly','edit','more','newItem','basket','gear','treeOptions'])$(k).disabled=on;
+ document.querySelector('.meta').hidden=on
+}
+async function show(reset=true){
+ let rev=++token,n=$('detail'),r=byId.get(cur),pos=items.findIndex(x=>x.id===cur),top=$('paper').scrollTop;
+ n.replaceChildren();setEditing(false);$('where').replaceChildren();answerText='';
+ document.querySelector('.meta').hidden=!r;
+ $('position').textContent=(pos+1)+' / '+items.length;
+ $('up').disabled=pos<=0;$('down').disabled=pos<0||pos>=items.length-1;
+ $('add').disabled=$('single').disabled=!r?.full;
+ $('edit').disabled=$('more').disabled=true;
+ if(!r){n.append(el('div','请选择题目','blank'));return}
+ let group=action(groups[r.topic[0]],()=>choose(r.topic[0])),leaf=action(labelOf(r.topic),()=>choose(r.topic));
+ $('where').append(group,icon('right'),leaf);leaf.title=labelOf(r.topic);
+ $('type').textContent=r.type;$('source').textContent=[r.year?r.year+'年':'',r.source].filter(Boolean).join(' · ');
+ $('deleteOwn').hidden=!r.local;
+ mine.last=cur;save();sync();
+ try{
+  let q=await detail(r);if(rev!==token)return;
+  let head=el('div',undefined,'headline'),rating=el('div',undefined,'ratings');
+  for(let [k,v] of [['难度',r.diff],['价值',r.value]]){let s=el('span',k);s.append(el('b',v));rating.append(s)}
+  head.append(el('h1',title(r)),rating);n.append(head);
+  if(!r.full)n.append(el('p','这题的原卷资料尚未载入，暂不能导出。','warn'));
+  let stem=renderBody(r,q);stem.classList.add('body');n.append(stem);
+  answerText=q.answer||'';
+  n.append(el('h2','答案与解析'),pretty(answerText||(!q.solutions?.length?'暂无解析':'')),solutionMedia(q));
+  $('paper').scrollTop=reset?0:top;
+  $('edit').disabled=$('more').disabled=false;$('edit').onclick=()=>editor(r,q)
  }catch(e){if(rev===token)n.textContent=e.message}
 }
-function move(d){let i=items.findIndex(x=>x.id===cur)+d;if(!items[i]||!leave())return;
- cur=items[i].id;page=Math.floor(i/limit);list();show();document.querySelector('#results .here')?.scrollIntoView({block:'nearest'})}
+function move(d){
+ let i=items.findIndex(x=>x.id===cur)+d;if(!items[i]||!leave())return;
+ cur=items[i].id;
+ if(i<start||i>=end)list(true);else sync();
+ show();$('results').querySelector('.here')?.scrollIntoView({block:'nearest'})
+}
+function editor(r,q){
+ const local=!r||r.local;
+ ++token;setEditing(true);document.body.classList.add('viewing');
+ const form=el('form'),n=$('detail');n.replaceChildren(form);
+ function field(box,name,type,val,opts){
+  let label=el('label',name),input=el(type);label.append(input);box.append(label);
+  for(let [k,v] of opts||[])input.add(new Option(v,k));
+  input.value=val||'';return input
+ }
+ let topic,kind,year,source,diff,value,text;
+ if(local){
+  const a=el('div',undefined,'row'),b=el('div',undefined,'row');form.append(a,b);
+  topic=field(a,'知识点','select',r?.topic||topics[selected]&&selected||byId.get(cur)?.topic||Object.keys(topics)[0],Object.entries(topics).map(([k,v])=>[k,groups[k[0]]+' · '+v]));
+  topic.parentElement.className='wide';
+  kind=field(a,'题型','select',r?.type||'解答题',['选择题','填空题','解答题'].map(x=>[x,x]));
+  year=field(b,'年份','input',r?.year||'');year.type='number';year.min=1900;year.max=2100;
+  source=field(b,'来源','input',r?.source);source.parentElement.className='wide';
+  const levels=[1,2,3,4,5].map(x=>[x,x]);diff=field(b,'难度','select',r?.diff||3,levels);value=field(b,'价值','select',r?.value||3,levels)
+ }
+ const heading=field(form,'标题','input',r?title(r):'');heading.placeholder='留空使用题干开头';
+ if(local){text=field(form,'题目','textarea',r?.text);text.required=true}
+ else{let view=renderBody(r,q);view.className='body';form.append(view)}
+ const answer=field(form,'答案与解析','textarea',q?.answer||'');answer.rows=8;
+ const row=el('div',undefined,'entry-actions'),abort=button('取消',()=>{show(false);if(!r)document.body.classList.remove('viewing')});abort.type='button';
+ const commit=el('button','保存','blue');commit.type='submit';row.append(abort,commit);form.append(row);
+ $('paper').scrollTop=0;heading.focus();
+ form.onsubmit=async e=>{
+  e.preventDefault();let t=heading.value.trim()||(text?.value||r?.text||'').trim().slice(0,20);
+  if(!t)return toast('请填写题目');
+  if(local){
+   if(!text.value.trim())return toast('请填写题目');
+   let id=r?.id||'own-'+crypto.randomUUID();
+   const item={id,title:t,topic:topic.value,type:kind.value,diff:+diff.value,value:+value.value,year:+year.value,source:source.value.trim(),text:text.value.trim(),answer:answer.value.trim(),local:true,full:true};
+   mine.local=[item,...mine.local.filter(x=>x.id!==id)];mine.last=id;
+   setEditing(false);resetFilters();activate(bank,false);expanded.add(item.topic[0]);rememberNav();nav()
+  }else{
+   mine.edits[r.id]={title:t,answer:answer.value.trim()};setEditing(false);list();show(false)
+  }
+  try{await save();toast('已保存到本机')}catch{}
+ }
+}
+function isLocal(r){
+ return r?.local===true&&r.full===true&&/^own-[0-9a-f-]{36}$/.test(r.id)&&Object.hasOwn(topics,r.topic)&&
+ [r.title,r.text,r.answer,r.source,r.type].every(x=>typeof x==='string')&&Number.isInteger(r.year)&&[r.diff,r.value].every(x=>Number.isInteger(x)&&x>=1&&x<=5)
+}
 function fillBag(){
  let n=$('picked');n.replaceChildren();
  mine.bag.forEach((id,i)=>{
@@ -138,33 +511,111 @@ function setup(){
  $('progress').textContent=bank?'本机索引 '+num(bank.rows.length)+' 题，资料齐全 '+num(bank.complete)+' 题。':'';
  if(!$('library').open)$('library').showModal()
 }
-function activate(newBank){
- bank=newBank;byId=new Map(bank.rows.map(r=>[r.id,r]));cache.clear();
+
+function activate(newBank,restore=true){
+ bank=newBank;mine.local=Array.isArray(mine.local)?mine.local.filter(isLocal):[];
+ pool=[...mine.local,...bank.rows];byId=new Map(pool.map(r=>[r.id,r]));cache.clear();
  mine.bag=mine.bag.filter(id=>byId.has(id));mine.stars=mine.stars.filter(id=>byId.has(id));
- $('heading').value=mine.title;cur=mine.last;filter()
+ $('heading').value=mine.title;cur=mine.last;if(restore)restoreNav();filter();
+ $('chapters').querySelector('.leaf.current')?.scrollIntoView({block:'nearest'})
+}
+function exportPanel(mode){
+ let dlg=$('exportPanel'),range=$('range'),seq=$('seq'),single=mode==='single';
+ $('expTitle').textContent=single?'导出单题':mode==='chosen'?'导出已选':'导出讲义';
+ $('rangeWrap').hidden=mode!=='handout';$('seqWrap').hidden=single;
+ range.options[0].disabled=!mine.bag.length;range.options[1].disabled=!available.length;
+ range.value=mine.bag.length?'chosen':'current';seq.value='natural';
+ let ids=[];
+ function refreshExport(){
+  let chosen=range.value==='chosen';
+  ids=single?[cur]:chosen?mine.bag.slice():available.slice();
+  seq.options[0].text=chosen?'题单顺序':'列表顺序';
+  if(!single&&seq.value!=='natural')ids.sort((x,y)=>compare(seq.value)(byId.get(x),byId.get(y)));
+  let ok=ids.filter(id=>byId.get(id)?.full);
+  let skipped=!single&&!chosen?items.length-available.length:0;
+  $('expStatus').textContent='共 '+ok.length+' 题'+(skipped?'，已跳过 '+skipped+' 道资料不齐的题':'')+(ids.length!==ok.length?'，题单中有待补全的题，请先移除':'');
+  $('expStudent').disabled=$('expTeacher').disabled=!ok.length||ok.length!==ids.length
+ }
+ function preset(){
+  $('expName').value=single?title(byId.get(cur)):range.value==='chosen'?mine.title:selected?labelOf(selected):fresh().title;
+  refreshExport()
+ }
+ range.onchange=preset;seq.onchange=refreshExport;preset();
+ for(const teacher of [true,false])$(teacher?'expTeacher':'expStudent').onclick=async()=>{
+  if(ids.length>150&&!confirm('本次将导出 '+ids.length+' 题，文件可能很大。继续导出？'))return;
+  const t=$('expName').value.trim()||fresh().title;
+  $('expTeacher').disabled=$('expStudent').disabled=true;
+  try{
+   let blob=await createWord(t,ids.slice(),teacher);
+   download(blob,t.replace(/[/\\:*?"<>|]/g,'_')+(teacher?'_教师版.docx':'_学生版.docx'));dlg.close()
+  }catch(e){$('expStatus').textContent='导出失败。'+e.message}
+  finally{$('expTeacher').disabled=$('expStudent').disabled=false}
+ };
+ dlg.showModal()
 }
 function wire(){
- for(let [s,val] of [['全部考点',''],...Object.entries(groups).map(([k,v])=>[v,k])])$('cat').add(new Option(s,val));
- $('yr').add(new Option('年份',''));for(let y=2026;y>=2017;y--)$('yr').add(new Option(y,y));
- $('level').add(new Option('难度',''));for(let i=1;i<=5;i++)$('level').add(new Option(i+' 星',i));
- for(let id of ['cat','kind','yr','level','sort','verified'])$(id).onchange=()=>{if(leave())filter()};
- $('reset').onclick=()=>{if(!leave())return;for(let id of ['q','cat','kind','yr','level'])$(id).value='';$('sort').value='value';fav=false;$('verified').checked=true;pressed('favOnly',false);cur='';filter()};
- let pending;$('q').oninput=()=>{clearTimeout(pending);pending=setTimeout(()=>{if(!ed)filter()},120)};
+ for(let el of document.querySelectorAll('[data-ico]'))icon(el.dataset.ico,el);
+ for(let b of document.querySelectorAll('[popovertarget]')){
+  let menu=$(b.getAttribute('popovertarget'));
+  menu.addEventListener('beforetoggle',e=>{
+   if(e.newState==='open'){
+    let rect=b.getBoundingClientRect(),up=b.id==='gear';
+    Object.assign(menu.style,{top:up?'auto':Math.min(innerHeight-248,rect.bottom+6)+'px',bottom:up?innerHeight-rect.top+5+'px':'auto',
+      left:Math.max(8,Math.min(innerWidth-224,b.id==='more'||b.id==='treeOptions'?rect.right-158:rect.left))+'px'})
+   }
+  });
+  menu.addEventListener('click',e=>{if(e.target.closest('button'))menu.hidePopover()})
+ }
+ for(let b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
+ $('collapse').onclick=()=>{if(narrow())document.body.classList.remove('drawer');else{document.body.classList.add('compact');rememberNav()}};
+ $('reveal').onclick=()=>{if(narrow())document.body.classList.add('drawer');else{document.body.classList.remove('compact');rememberNav()}};
+ $('shade').onclick=()=>document.body.classList.remove('drawer');
+ $('all').onclick=()=>choose('');
+ $('expandAll').onclick=()=>{expanded=new Set(Object.keys(groups));rememberNav();nav()};
+ $('foldAll').onclick=()=>{expanded.clear();rememberNav();nav()};
+ $('locate').onclick=revealCurrent;
+ $('upgrade').onclick=()=>$('upgradePanel').showModal();
+ $('refresh').onclick=async()=>{try{await writing;location.reload()}catch{$('upgradePanel').close();toast('保存失败，请先备份')}};
+ $('yr').add(new Option('全部年份',''));for(let y=2026;y>=2017;y--)$('yr').add(new Option(y+'年',y));
+ for(let k of ['level','value']){
+  $(k).add(new Option(k==='level'?'全部难度':'全部价值',''));for(let i=1;i<=5;i++)$(k).add(new Option(i+' 星',i))
+ }
+ for(let id of ['kind','yr','level','value','sort','verified'])$(id).onchange=()=>{if(leave()){cur='';rememberNav();filter()}};
+ $('reset').onclick=()=>{if(!leave())return;resetFilters();cur='';rememberNav();filter()};
+ let pending;$('q').oninput=()=>{clearTimeout(pending);pending=setTimeout(()=>{if(!ed){cur='';filter()}},120)};
  $('back').onclick=()=>{if(leave()){document.body.classList.remove('viewing');show()}};
- $('prev').onclick=()=>{if(page>0){page--;list();$('results').scrollTop=0}};
- $('next').onclick=()=>{if((page+1)*limit<items.length){page++;list();$('results').scrollTop=0}};
- $('favOnly').onclick=()=>{if(!leave())return;fav=!fav;pressed('favOnly',fav);filter()};
- $('multi').onclick=()=>{multi=!multi;pressed('multi',multi);$('multi').textContent=multi?'完成':'多选';anchor=null};
- $('add').onclick=()=>{toggle(cur);save();list();$('add').textContent=mine.bag.includes(cur)?'移出讲义':'加入讲义'};
- $('star').onclick=()=>{mine.stars=mine.stars.includes(cur)?mine.stars.filter(x=>x!==cur):[...mine.stars,cur];save();$('star').textContent=mine.stars.includes(cur)?'已收藏':'收藏';if(fav&&!ed)filter()};
+ $('favOnly').onclick=()=>{if(!leave())return;fav=!fav;filter()};
+ $('multi').onclick=()=>{multi=!multi;pressed('multi',multi);$('multi').textContent=multi?'完成':'选择';anchor=null};
+ $('checkAll').onchange=()=>{
+  let set=new Set(mine.bag);for(let id of available)if($('checkAll').checked)set.add(id);else set.delete(id);
+  mine.bag=[...set];save();sync()
+ };
+ $('results').onscroll=()=>{
+  let box=$('results');if(!box.clientHeight)return;
+  if(box.scrollHeight-box.clientHeight-box.scrollTop<150)extend(1);
+  else if(box.scrollTop<48)extend(-1)
+ };
+ $('add').onclick=()=>{toggle(cur);save();sync()};
+ $('star').onclick=()=>favorite(cur);
  $('up').onclick=()=>move(-1);$('down').onclick=()=>move(1);
- $('same').onclick=()=>{if(!leave())return;let r=byId.get(cur);let matches=bank.rows.filter(x=>x.full&&x.id!==cur&&x.topic===r.topic).sort((x,y)=>Math.abs(r.diff-x.diff)-Math.abs(r.diff-y.diff)||y.value-x.value);
- if(!matches.length)return toast('暂无同考点题目');items=matches;page=0;cur=items[0].id;anchor=null;list();show();$('results').scrollTop=0;toast('找到 '+items.length+' 道同类题，点击重置返回')};
+ $('same').onclick=()=>{if(!leave())return;let r=byId.get(cur);if(!r)return;
+  resetFilters();selected=r.topic;expanded.add(selected[0]);cur=r.id;rememberNav();filter();
+  $('chapters').querySelector('.leaf.current')?.scrollIntoView({block:'nearest'})
+ };
+ $('newItem').onclick=()=>editor();
+ $('copy').onclick=async()=>{if(!answerText)return toast('这道题暂无文字解析');try{await navigator.clipboard.writeText(answerText);toast('解析已复制')}catch{toast('请选中解析后复制')}};
+ $('deleteOwn').onclick=()=>{
+  let r=byId.get(cur);if(!r?.local||!confirm('删除这道自录题？'))return;
+  mine.local=mine.local.filter(x=>x.id!==cur);mine.last='';activate(bank,false);save()
+ };
+ $('single').onclick=()=>exportPanel('single');
+ $('exportChosen').onclick=()=>exportPanel('chosen');
+ $('handout').onclick=()=>exportPanel('handout');
  $('basket').onclick=()=>{fillBag();$('folder').showModal()};
  $('closeBag').onclick=()=>$('folder').close();
  $('folder').onclose=()=>{list();if(!ed)show(false)};
  $('heading').onchange=()=>{mine.title=$('heading').value.trim()||fresh().title;save()};
- $('empty').onclick=()=>{if(mine.bag.length&&confirm('清空讲义夹？题库内容不会删除。')){mine.bag=[];save();fillBag();list()}};
+ $('empty').onclick=()=>{if(mine.bag.length&&confirm('清空题单？题库内容不会删除。')){mine.bag=[];save();fillBag();list()}};
  for(let [i,s] of ['基础','中档','提高'].entries()){let label=el('label',s),field=el('input');field.type='number';field.min=0;field.max=100;field.value=6-i;label.append(field);$('counts').append(label)}
  $('auto').onclick=()=>$('build').showModal();$('cancelBuild').onclick=()=>$('build').close();
  $('assemble').onclick=()=>{
@@ -206,12 +657,12 @@ function wire(){
  $('restore').onclick=()=>$('load').click();
  $('load').onchange=async e=>{
  let f=e.target.files[0];e.target.value='';if(!f)return;
- try{let x=JSON.parse(await f.text());if(x.format!=='math-teacher-1'||![x.bag,x.stars].every(a=>Array.isArray(a)&&a.every(k=>byId.has(k)))||!x.edits||Object.entries(x.edits).some(([k,v])=>!byId.has(k)||typeof v?.answer!=='string'||typeof v?.title!=='string'))throw Error('备份与当前题库不匹配');
- if(!confirm('恢复这份收藏、解析和讲义夹？当前记录会先下载备份。'))return;
+ try{let x=JSON.parse(await f.text());let local=x.local??[];if(!Array.isArray(local)||!local.every(isLocal)||new Set(local.map(r=>r.id)).size!==local.length)throw Error('自录题格式有误');let valid=new Set([...bank.rows,...local].map(r=>r.id));if(x.format!=='math-teacher-1'||![x.bag,x.stars].every(a=>Array.isArray(a)&&a.every(k=>valid.has(k)))||!x.edits||Object.entries(x.edits).some(([k,v])=>!valid.has(k)||typeof v?.answer!=='string'||typeof v?.title!=='string'))throw Error('备份与当前题库不匹配');
+ if(!confirm('恢复这份收藏、解析、自录题和题单？当前记录会先下载备份。'))return;
  $('backup').click();await writing.catch(()=>{});await dbOp(db,'personal','put',x);mine=x;activate(bank);$('library').close()
  }catch(err){$('progress').textContent='恢复失败。'+err.message}
  };
- document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='k'){e.preventDefault();$('q').focus()};return}if(e.target.matches('textarea,input,select')||document.querySelector('dialog[open]')||!bank||ed)return;
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('drawer');if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='k'){e.preventDefault();$('q').focus()};return}if(e.target.matches('textarea,input,select')||document.querySelector('.menu:popover-open')||document.querySelector('dialog[open]')||!bank||ed)return;
  if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1)});
  window.onbeforeunload=e=>{if(ed||installing){e.preventDefault();e.returnValue=''}}
 }

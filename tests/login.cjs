@@ -11,11 +11,11 @@ const assert = require('node:assert/strict');
  const origin='https://math.example.test';
  const errors=[];let parts=0,finished=0,fail=false;
  p.on('pageerror',err=>errors.push(err.message));
- const rows=Array.from({length:9915},(_,i)=>({id:'p'+i,stamp:'a'+i,title:'例题 '+i,topic:'A1',year:2017+i%10,type:'解答题',diff:1+i%5,value:3,text:'单元测试',part:Math.floor(i/120),source:'样本中考'}));
+ const rows=Array.from({length:9915},(_,i)=>({id:'p'+i,stamp:'a'+i,title:'例题 '+i,topic:['A1','A10','F14','I4.2'][i%4],year:2017+i%10,type:'解答题',diff:1+i%5,value:3,text:'单元测试',part:Math.floor(i/120),source:'样本中考'}));
  const files={'manifest.json':{format:'zk-math-1',count:rows.length,pages:[{path:'catalog/00.json',count:rows.length}],parts:{}},'catalog/00.json':rows};
  for(const n of [0,1,2]){
   const path='data/00'+n+'.json';files['manifest.json'].parts[n]={path};
-  files[path]={part:n,images:{},questions:Object.fromEntries(rows.filter(r=>r.part===n).map(r=>[r.id,{html:'<p>样例</p>',answer:'说明',pictures:[],solutions:[]}]))}
+  files[path]={part:n,images:{},questions:Object.fromEntries(rows.filter(r=>r.part===n).map(r=>[r.id,{html:'<p>样例</p>',answer:'主要思路　说明\n① 示例\n应用考点　测试',pictures:[],solutions:[]}]))}
  }
  await p.route('**/*',async route=>{
   let req=route.request(),url=new URL(req.url());
@@ -29,7 +29,7 @@ const assert = require('node:assert/strict');
    return route.fulfill({json:files[path]})
   }
   const path=url.pathname==='/'?'index.html':url.pathname.slice(1);
-  if(!['index.html','app.js','app.css','core.js','word.js'].includes(path))return route.fulfill({status:404});
+  if(!['index.html','app.js','app.css','core.js','word.js','zuoyebang.png'].includes(path))return route.fulfill({status:404});
   await route.fulfill({path:'dist/'+path})
  });
  await p.goto(origin);await p.waitForSelector('#library[open]');
@@ -37,7 +37,42 @@ const assert = require('node:assert/strict');
  await p.click('#gateway');await p.waitForSelector('#paper h1');await p.waitForSelector('#library',{state:'hidden'});
  assert.equal(await p.evaluate(()=>bank.complete),360);assert.equal(parts,5);
  await p.click('#star');await p.reload();await p.waitForSelector('#paper h1');assert.equal(parts,5);assert.ok(finished>=1);
- await p.click('#db');fail=true;await p.click('#gateway');
+ assert.equal(await p.locator('#chapters .group').count(),11);
+ assert.equal(await p.locator('#chapters [data-topic="A1"] small').innerText(),'90');
+ await p.click('[data-topic="A1"]');
+ assert.equal(await p.evaluate(()=>items.length===90&&items.every(r=>r.topic==='A1')),true);
+ await p.click('[data-topic="F"]');await p.click('[data-topic="F14"]');
+ await p.waitForSelector('#answer .points');
+ assert.match(await p.innerText('#where'),/三角形中位线/);
+ assert.equal(await p.locator('#answer .step').count(),1);
+ await p.selectOption('#level','2');await p.selectOption('#value','3');
+ assert.equal(await p.evaluate(()=>items.length),18);
+ await p.click('#checkAll');assert.equal(await p.innerText('#total'),'18');
+ await p.click('#checkAll');await p.click('#multi');
+ await p.locator('#results .result button').first().click();
+ await p.locator('#results .result button').nth(2).click({modifiers:['Shift']});
+ await p.click('#multi');assert.equal(await p.innerText('#total'),'3');
+ await p.click('#handout');assert.equal(await p.inputValue('#range'),'chosen');
+ await p.click('#exportPanel .close');
+ await p.click('#edit');await p.fill('#detail form input','新标题');
+ await p.click('#detail form .blue');await p.waitForSelector('#detail h1');assert.equal(await p.innerText('#detail h1'),'新标题');
+ await p.click('#newItem');await p.locator('#detail textarea').first().fill('测试自录题');
+ await p.click('#detail form .blue');await p.waitForSelector('#detail h1');
+ assert.equal(await p.innerText('#detail h1'),'测试自录题');
+ await p.click('#single');
+ const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#expStudent')]);
+ cp.execFileSync('unzip',['-t',await dl.path()]);
+ await p.reload();await p.waitForSelector('#paper h1');
+ assert.equal(await p.innerText('#detail h1'),'测试自录题');
+ assert.equal(await p.innerText('#total'),'3');
+ await p.click('#gear');await p.click('#upgrade');await p.click('#upgradePanel .close');
+ await p.click('#collapse');await p.click('#reveal');
+ await p.setViewportSize({width:390,height:844});await p.click('#reveal');await p.click('#all');
+ await p.locator('#results .result button').first().click();await p.waitForSelector('#right h1');await p.click('#back');
+ await p.setViewportSize({width:1366,height:798});
+ assert.equal(await p.evaluate(()=>document.querySelector('.logo img').naturalWidth),256);
+ console.log('Directory, exact categories, selection, editing, local data, export, mobile drawer and favicon passed');
+ await p.click('#gear');await p.click('#db');fail=true;await p.click('#gateway');
  await p.getByText('授权过期',{exact:false}).waitFor({state:'visible'});
  assert.equal(await p.evaluate(async()=>{let x=await dbOp(db,'active');return x.version===bank.version&&x.complete===360}),true);
  assert.deepEqual(errors,[]);console.log('Login client automatic import, remembered offline copy and interruption recovery passed')

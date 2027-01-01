@@ -2,22 +2,82 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>中考数学 · 十年真题</title>
-<link rel="stylesheet" href="app.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>数学题库 · 中考真题</title>
+<link rel="icon" type="image/png" sizes="256x256" href="zuoyebang.png">
+<link rel="apple-touch-icon" href="zuoyebang.png">
+<link rel="stylesheet" href="app.css?v=34">
 </head><body>
-<header><div class="logo"><i>∠</i> 中考数学</div><input type="search" id="q" placeholder="搜索题干、考点、地区、题号　⌘ K" aria-label="搜索真题">
-<nav><button id="db">题库</button><button id="auto">快速组卷</button><button class="blue" id="basket">讲义夹　<b id="total">0</b></button></nav></header>
-<main><aside><div class="minor">知识目录</div><div id="chapters"></div><div class="spacer"></div><div class="minor" id="state">本机存储</div></aside>
+<main>
+<aside id="sidebar">
+ <div class="top brand"><strong>数学题库</strong><button class="plain icon" id="collapse" title="收起目录" aria-label="收起目录"><i data-ico="panel" aria-hidden="true"></i></button></div>
+ <button class="plain" id="all"><i data-ico="books" aria-hidden="true"></i> 全部题目<small id="allCount"></small></button>
+ <div class="tree-title">知识目录<button id="treeOptions" class="plain icon" aria-label="目录选项" title="目录选项" popovertarget="organize"><i data-ico="tune" aria-hidden="true"></i></button></div>
+ <nav id="chapters" aria-label="知识目录"></nav>
+ <div class="base"><button id="gear" title="设置" aria-label="设置" class="plain icon" popovertarget="settings"><i data-ico="settings" aria-hidden="true"></i></button><span id="state" role="status"></span></div>
+</aside>
+<div id="shade"></div>
 <section id="center">
-<div class="filters"><div class="row"><select id="cat" aria-label="考点"></select><select id="yr" aria-label="年份"></select><select id="kind" aria-label="题型"><option value="">题型</option><option>选择题</option><option>填空题</option><option>解答题</option></select></div>
-<div class="row"><select id="level" aria-label="难度"></select><select id="sort" aria-label="排序"><option value="value">价值优先</option><option value="asc">从易到难</option><option value="year">最新真题</option></select><button id="favOnly">收藏</button><button id="multi">多选</button></div>
-<div class="row counter"><span id="found">全部真题</span><label><input id="verified" type="checkbox" checked> 资料齐全</label><button class="quiet" id="reset">重置</button></div></div>
-<div id="results"></div><footer><button id="prev">上一页</button><span id="pages"></span><button id="next">下一页</button></footer></section>
-<section id="right"><div class="bar"><button id="back">列表</button><span id="where"></span><button id="star">收藏</button><button id="edit">编辑</button></div>
-<article id="paper"></article><footer><button id="up">上一题</button><button id="down">下一题</button><button id="same">同类题</button><button class="blue" id="add">加入讲义</button></footer></section>
+ <div class="top tools"><button class="plain icon" id="reveal" title="展开目录" aria-label="展开目录"><i data-ico="panel" aria-hidden="true"></i></button>
+  <label class="search"><i data-ico="search" aria-hidden="true"></i><input type="search" id="q" placeholder="搜考点、题干、出处" aria-label="搜考点、题干、出处"></label>
+  <button id="multi" class="soft" aria-pressed="false">选择</button>
+  <button id="basket"><i data-ico="notes" aria-hidden="true"></i> 题单</button>
+ </div>
+ <div class="filters">
+  <div class="row">
+   <label class="drop"><span id="levelLabel">难度</span><i data-ico="down" aria-hidden="true"></i><select id="level" aria-label="难度"></select></label>
+   <label class="drop"><span id="valueLabel">价值</span><i data-ico="down" aria-hidden="true"></i><select id="value" aria-label="价值"></select></label>
+   <button class="icon" id="filters" aria-label="更多筛选" title="更多筛选" popovertarget="moreFilters"><i data-ico="sliders" aria-hidden="true"></i></button>
+   <label class="drop sort"><i data-ico="sort" aria-hidden="true"></i> <span id="orderLabel">价值优先</span><select id="sort" aria-label="排序">
+    <option value="value">价值优先</option><option value="asc">从易到难</option><option value="desc">从难到易</option><option value="year">年份优先</option>
+   </select></label>
+  </div>
+  <div class="row count"><label><input id="checkAll" type="checkbox">全选</label><span id="found"></span><button id="favOnly" aria-pressed="false" class="plain"><i data-ico="star" aria-hidden="true"></i> 只看收藏</button></div>
+ </div>
+ <div id="results" role="region" aria-label="题目列表"></div>
+ <footer><span>已选 <b id="total">0</b> 题</span><button id="exportChosen" disabled>导出已选</button><button id="handout" class="blue">导出讲义</button></footer>
+</section>
+<section id="right">
+ <div class="top crumb"><button id="back" class="plain"><i data-ico="left" aria-hidden="true"></i> 列表</button><div id="where"></div><button id="newItem"><i data-ico="plus" aria-hidden="true"></i> 录入题目</button></div>
+ <article id="paper">
+  <div class="meta"><span id="type"></span><span id="source"></span><button class="plain" id="star"><i data-ico="star" aria-hidden="true"></i> <span>收藏</span></button><button class="plain" id="edit"><i data-ico="edit" aria-hidden="true"></i> 编辑</button><button class="plain icon" id="more" popovertarget="actions" aria-label="更多操作"><i data-ico="more" aria-hidden="true"></i></button></div>
+  <div id="detail"></div>
+ </article>
+ <footer><button class="plain" id="up"><i data-ico="left" aria-hidden="true"></i> 上一题</button><span id="position"></span><button class="plain" id="down">下一题 <i data-ico="right" aria-hidden="true"></i></button><div class="spacer"></div>
+ <button id="single"><i data-ico="export" aria-hidden="true"></i> 导出单题</button><button class="soft" id="add"><i data-ico="plus" aria-hidden="true"></i> <span>勾选本题</span></button></footer>
+</section>
 </main>
-<dialog id="library"><div class="row"><div class="logo"><i>∠</i> 中考数学</div><button id="closeDb">关闭</button></div>
+<div id="settings" class="menu" popover>
+ <button id="db"><i data-ico="books" aria-hidden="true"></i> 题库与备份</button><button id="auto"><i data-ico="notes" aria-hidden="true"></i> 快速组卷</button><button id="upgrade"><i data-ico="refresh" aria-hidden="true"></i> 更新程序</button>
+</div>
+<div id="organize" class="menu" popover>
+ <button id="expandAll">展开全部</button><button id="foldAll">收起全部</button><button id="locate">定位到当前考点</button>
+</div>
+<div id="actions" class="menu" popover>
+ <button id="same">找同类题</button><button id="copy">复制解析</button><button id="deleteOwn" hidden>删除自录题</button>
+</div>
+<div id="moreFilters" class="menu" popover>
+ <select id="yr" aria-label="年份"></select>
+ <select id="kind" aria-label="题型"><option value="">全部题型</option><option>选择题</option><option>填空题</option><option>解答题</option></select>
+ <label><input type="checkbox" id="verified" checked>仅显示资料齐全的题</label>
+ <button id="reset">重置全部筛选</button>
+</div>
+<dialog id="upgradePanel">
+ <div class="row"><h2>更新程序</h2><button class="plain icon close" aria-label="关闭"><i data-ico="close" aria-hidden="true"></i></button></div>
+ <div class="version"><i data-ico="refresh" aria-hidden="true"></i><div><b>初中数学题库</b><div class="note">3.4.0 界面　网页版</div></div></div>
+ <p>刷新网页即可使用已发布的最新版本。此浏览器中的题库、收藏和题单会保留。</p>
+ <button class="blue" id="refresh"><i data-ico="refresh" aria-hidden="true"></i> 刷新程序</button>
+ <p class="hint">仅更新题目或解析，请打开左下角的「题库与备份」。</p>
+</dialog>
+<dialog id="exportPanel">
+ <div class="row"><h2 id="expTitle">导出讲义</h2><button class="plain icon close" aria-label="关闭"><i data-ico="close" aria-hidden="true"></i></button></div>
+ <label>讲义标题<input id="expName" maxlength="90"></label>
+ <label id="rangeWrap">范围<select id="range"><option value="chosen">已选题目</option><option value="current">当前筛选结果</option></select></label>
+ <label id="seqWrap">顺序<select id="seq"><option value="natural">当前顺序</option><option value="asc">难度从低到高，同难度价值优先</option><option value="value">价值优先</option></select></label>
+ <p id="expStatus" role="status"></p>
+ <div class="row end"><button id="expStudent" class="blue">学生版 Word</button><button id="expTeacher">教师版 Word</button></div>
+</dialog>
+<dialog id="library"><div class="row"><div class="logo"><img width="24" height="24" src="zuoyebang.png" alt=""> 数学题库</div><button id="closeDb">关闭</button></div>
 <div class="intro"><small>2017 — 2026　/　十年真题</small>
 <h1 id="greeting">打开你的题库</h1>
 <p id="lead">第一次使用？用有权限的 GitHub 账号下载一次，把 ZIP 拖到这里。以后在本机直接打开。</p>
@@ -26,9 +86,9 @@
 <button id="pick" type="button"><b>拖入 ZIP 或点此选择</b><span>支持 GitHub 私库包和 4.0 教师版主包，无需解压</span></button>
 <p id="progress" role="status" aria-live="polite"></p></div>
 <p class="note" id="localHelp">仅在个人设备上使用。题库、收藏和修改保存在此浏览器中，清除站点数据前请先备份。</p><div class="row manage"><button id="backup">导出个人备份</button><button id="restore">恢复备份</button><button id="remove">移除本机题库</button></div></dialog>
-<dialog id="folder"><div class="row"><h2>讲义夹</h2><button id="closeBag">返回选题</button></div><input id="heading" value="中考数学精选练习" aria-label="讲义名称"><div id="picked"></div><p class="note" id="bagInfo"></p><div class="row"><button id="empty">清空</button><button id="student" class="blue">学生版 Word</button><button id="teacher">教师版 Word</button></div></dialog>
-<dialog id="build"><h2>快速组卷</h2><p>从当前筛选结果中选题。同类题优先挑一道，保留讲义夹中已有的题目。</p><div class="row" id="counts"></div><p class="note">基础 1–2 星 · 中档 3 星 · 提高 4–5 星</p><div class="row"><button id="cancelBuild">取消</button><button id="assemble" class="blue">加入讲义夹</button></div></dialog>
+<dialog id="folder"><div class="row"><h2>题单</h2><button id="closeBag">返回选题</button></div><input id="heading" value="中考数学精选练习" aria-label="讲义名称"><div id="picked"></div><p class="note" id="bagInfo"></p><div class="row"><button id="empty">清空</button><button id="student" class="blue">学生版 Word</button><button id="teacher">教师版 Word</button></div></dialog>
+<dialog id="build"><h2>快速组卷</h2><p>从当前筛选结果中选题。同类题优先挑一道，保留题单中已有的题目。</p><div class="row" id="counts"></div><p class="note">基础 1–2 星 · 中档 3 星 · 提高 4–5 星</p><div class="row"><button id="cancelBuild">取消</button><button id="assemble" class="blue">加入题单</button></div></dialog>
 <input id="file" type="file" accept=".zip" hidden><input id="load" type="file" accept=".json" hidden>
 <div id="toast" role="status" hidden></div>
-<script src="core.js"></script><script src="word.js"></script><script src="app.js"></script>
+<script src="core.js"></script><script src="word.js"></script><script src="app.js?v=34"></script>
 </body></html>
