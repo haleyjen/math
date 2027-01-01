@@ -3,7 +3,9 @@ async function checkShell(page){
  const tabIcon=await page.getAttribute('link[rel="icon"]','href');
  assert.equal(tabIcon,'zuoyebang.png');
  assert.equal(await page.evaluate(async()=>{const img=document.querySelector('.logo img');await img.decode();return img.naturalWidth}),256);
- assert.equal(await page.innerText('.brand strong'),'数学题库');
+ assert.equal(await page.innerText('.brand strong'),'中考选题库');
+ assert.equal(await page.innerText('.brand sup'),'Plus');
+ assert.equal(await page.locator('#sourceFilter').count(),1);
  assert.equal(await page.locator('#chapters').count(),1);
  assert.equal(await page.locator('#exportChosen').count(),1);
  console.log('Live three-pane shell and PNG icon loaded');
@@ -82,10 +84,22 @@ async function checkShell(page){
  });
  try{await p.waitForSelector('#library:not([open])',{state:'attached',timeout:30000})}catch(e){console.log(await p.innerText('#progress'));throw e}
  console.log('ZIP imported',archive);assert.equal(await p.evaluate(()=>bank.complete),9915);
- await p.waitForSelector('#detail h1');
- for(const width of [1440,1280,1100,1024,820,768,390]){
+ await p.waitForSelector('#detail .ratings');
+ await p.setViewportSize({width:2048,height:1197});
+ const dims=await p.evaluate(()=>['#sidebar','#center','#results','.result','.brand img','.ratings .difficulty','#paper .body'].map(s=>{
+ const a=document.querySelector(s).getBoundingClientRect();return [a.x,a.y,a.width,a.height].map(Math.round)
+ }));
+ console.log('Desktop geometry at 2048 x 1197',JSON.stringify(dims));
+ assert.ok(Math.abs(dims[0][2]-348)<4);
+ assert.ok(Math.abs(dims[1][2]-570)<4);
+ assert.ok(Math.abs(dims[2][1]-268)<4);
+ assert.ok(Math.abs(dims[3][3]-174)<5);
+ assert.equal(dims[4][2],48);
+ assert.ok(Math.abs(dims[6][0]-986)<6);
+ assert.equal(await p.locator('#chapters [data-topic="A1"] span').innerText(),'数的分类与大小比较');
+ for(const width of [2048,1680,1440,1366,1280,1100,1024,820,768,390]){
   await p.setViewportSize({width,height:810});
-  const leaks=await p.evaluate(()=>[...document.querySelectorAll('.tools, .filters .row, .crumb, .meta, section footer, #chapters')].filter(e=>e.clientWidth>0&&e.scrollWidth>e.clientWidth+2).map(e=>e.id||e.className||e.parentElement.id));
+  const leaks=await p.evaluate(()=>[...document.querySelectorAll('.brand, .sourceFilter, .tools, .filters .row, .crumb, .meta, .ratings, .result.here .stamps, section footer, #chapters')].filter(e=>e.clientWidth>0&&e.scrollWidth>e.clientWidth+2).map(e=>e.id||e.className||e.parentElement.id));
   assert.deepEqual(leaks,[],'Clipping at '+width+': '+leaks.join(','));
  }
  await p.setViewportSize({width:1380,height:860});
@@ -100,7 +114,7 @@ async function checkShell(page){
  const f=await dl.path();cp.execFileSync('unzip',['-t',f]);const doc=cp.execFileSync('unzip',['-p',f,'word/document.xml']).toString();assert.equal(doc.includes('测试解析'),id==='teacher');assert.equal(doc.match(/例 \d/g).length,3)
  }
  await p.click('#closeBag');if(await p.locator('#gear').count())await p.click('#gear');await p.click('#auto');await p.click('#assemble');assert.equal(await p.textContent('#total'),'18');await p.click('#closeBag');
- await p.setViewportSize({width:390,height:844});await p.locator('#results button').first().click();await p.waitForSelector('#paper h1');assert.deepEqual(errors,[]);console.log('DOCX, quick selection and phone layout passed')
+ await p.setViewportSize({width:390,height:844});await p.locator('#results button').first().click();await p.waitForSelector('#paper .ratings');assert.deepEqual(errors,[]);console.log('DOCX, quick selection and phone layout passed')
 
  await p.setViewportSize({width:1320,height:840});
  if(await p.locator('#gear').count())await p.click('#gear');await p.click('#db');
