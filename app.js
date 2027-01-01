@@ -756,7 +756,8 @@ const hasLogin=document.documentElement.dataset.auth==='github';
 function setup(){
  $('library').classList.toggle('loaded',!!bank);
  $('greeting').textContent=bank?'管理本机题库':'打开你的题库';
- $('lead').textContent=bank?'题库已经保存在这台设备上。如需更新，打开新版本即可，收藏和修改会保留。':'第一次使用？用有权限的 GitHub 账号下载一次，把 ZIP 拖到这里。以后在本机直接打开。';
+ $('lead').textContent=bank?'当前页面已保存本机题库。登录站的收藏和修改单独保存。':'题库主人可直接登录，自动载入真题。登录站和本页各自保存个人修改。';
+ if(!hasLogin)$('gateway').textContent=bank?'前往 GitHub 登录站':'用 GitHub 登录';
  if(hasLogin){
   $('lead').textContent=bank?'本机已有题库，日常选题无需重复登录。登录可读取最新私库，保留本机收藏和修改。':'授权后自动读取你的私人题库，首次载入需要一些时间。以后在本机直接打开。';
   $('gateway').textContent=bank?'通过 GitHub 更新题库':'用 GitHub 登录';
