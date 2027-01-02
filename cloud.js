@@ -62,7 +62,15 @@ const privateBank=(()=>{
  function register(remember){
   const state=nonce()
   savePending({step:'register',state,remember})
-  const manifest={name:'HaleyMath-'+nonce().slice(0,8),url:page,redirect_url:page,callback_urls:[page],setup_url:page,public:false,request_oauth_on_install:false,hook_attributes:{active:false},default_permissions:{contents:'write'},description:'中考题库 · 仅选择 math-data，用于读取真题并同步个人修改、收藏和题单。'}
+  const manifest={
+   name:'HaleyMath-'+crypto.randomUUID().slice(0,8),url:page,
+   redirect_url:page,callback_urls:[page],setup_url:page,
+   public:false,request_oauth_on_install:false,
+   // GitHub requires a URL inside hook_attributes even with delivery disabled.
+   hook_attributes:{url:page,active:false},default_events:[],
+   default_permissions:{contents:'write'},
+   description:'中考题库 · 仅选择 math-data，用于读取真题并同步个人修改、收藏和题单。'
+  }
   const form=document.createElement('form'),field=document.createElement('input')
   form.method='post';form.action='https://github.com/settings/apps/new?state='+state
   field.type='hidden';field.name='manifest';field.value=JSON.stringify(manifest)
