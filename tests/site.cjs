@@ -14,61 +14,24 @@ async function checkShell(page){
  console.log('Live three-pane shell and PNG icon loaded');
 }
 (async()=>{
- const b=await chromium.launch({executablePath:cp.execSync('which google-chrome').toString().trim(),headless:true});
+ const b=await chromium.launch({executablePath:process.env.CHROME_BIN||cp.execSync('which google-chrome').toString().trim(),headless:true});
  try{
 
- // Test the published login entry point in an empty browser context.
- // No GitHub account, real sign-in, form submission or personal data is needed.
- if(process.env.GITHUB_REPOSITORY==='haleyjen/math' && process.env.GITHUB_REF==='refs/heads/main'){
-  const prod='https://math-l5f5.netlify.app';
-  const page=await b.newPage();
-  page.setDefaultTimeout(20000);
-  const home=await page.goto(prod+'/');
-  assert.equal(home.status(),200,'Production should open without a Netlify account');
-  await page.waitForSelector('#library[open] #gateway');
-  assert.equal(await page.getAttribute('#gateway','href'),'/access/login');
-  assert.equal(await page.innerText('#gateway'),'用 GitHub 登录');
-  await checkShell(page);
-  console.log('Published login button available');
-  const route=await page.request.get(prod+'/access/login',{maxRedirects:0});
-  console.log('Sign-in response',route.status());
-  assert.match(route.headers()['cache-control']||'',/no-store/);
-  const flow=route.headersArray().some(h=>h.name.toLowerCase()==='set-cookie'&&h.value.startsWith('__Host-math-flow=')&&/HttpOnly/i.test(h.value));
-  assert.ok(flow,'Secure sign-in flow cookie missing');
-  if(route.status()===200){
-   const body=await route.text();
-   assert.ok(body.includes('在 GitHub 创建私人应用')&&body.includes('https://github.com/settings/apps/new?state='),'Initial setup not available');
-   assert.ok(body.includes(prod+'/access/registered')&&body.includes(prod+'/access/callback'));
-   console.log('First-use registration form ready');
-  }else{
-   assert.equal(route.status(),303);
-   const redirect=new URL(route.headers().location);
-   assert.equal(redirect.origin+redirect.pathname,'https://github.com/login/oauth/authorize');
-   assert.equal(redirect.searchParams.get('redirect_uri'),prod+'/access/callback');
-   console.log('GitHub authorization redirect ready');
-  }
-  const denied=await page.request.post(prod+'/access/part?file=manifest.json',{headers:{Origin:prod,'X-Exam':'import'},maxRedirects:0});
-  assert.equal(denied.status(),403);
-  console.log('Anonymous import denied on production');
-  await page.close();
- }
  const p=await b.newPage({viewport:{width:1380,height:860}});
  p.setDefaultTimeout(13000);
  let errors=[];p.on('pageerror',err=>{console.error(err.message);errors.push(err.message)});
- const url='https://haleyjen.github.io/math/';
+ const url=process.env.TEST_SITE||'https://haleyjen.github.io/math/';
  const res=await p.goto(url);assert.equal(res.status(),200);await p.waitForSelector('#library[open]');console.log('Public site opened');await checkShell(p);
  const gate=await p.getAttribute('#gateway','href');
- assert.equal(gate,'https://math-l5f5.netlify.app/access/login');
- assert.equal(await p.innerText('#gateway'),'用 GitHub 登录');
+ assert.equal(new URL(gate).origin,'https://github.com');
+ assert.equal(new URL(gate).pathname,'/login');
+ assert.equal(new URL(gate).searchParams.get('return_to'),'/haleyjen/math-data/archive/refs/heads/main.zip');
  assert.equal(await p.getAttribute('#direct a','href'),'https://github.com/haleyjen/math-data/archive/refs/heads/main.zip');
- const response=await p.request.get(gate,{maxRedirects:0});
- assert.equal(response.status(),303);
- const auth=new URL(response.headers().location);
- assert.equal(auth.origin+auth.pathname,'https://github.com/login/oauth/authorize');
- assert.equal(auth.searchParams.get('redirect_uri'),'https://math-l5f5.netlify.app/access/callback');
- console.log('Public entry to GitHub login passed');
+ assert.match(await p.innerText('#upgradePanel .version .note'),/3\.4\.2/);
+ console.log('GitHub Pages entry checked');
  await p.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['bad'],'bad.txt'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))});
  assert.match(await p.innerText('#progress'),/ZIP/);
+ if(!process.env.TEST_SITE){
  const anon=await p.request.get('https://api.github.com/repos/haleyjen/math-data/contents/manifest.json');
  // A rate-limited GitHub API response cannot establish repository privacy.
  // Require a 404 on the actual file URL if the API refuses a runner's request.
@@ -78,6 +41,7 @@ async function checkShell(page){
   assert.equal(raw.status(),404,'The raw data file must be hidden');
  }else assert.equal(anon.status(),404);
  console.log('Anonymous private-file request rejected');
+ }
  const archive=await p.evaluate(async()=>{
  const archiveName='example-main/';
  const count=9915,rows=Array.from({length:count},(_,i)=>({id:'p'+i,topic:i%2?'A1':'I1',title:'练习 '+i,text:'题目 '+i,source:'测试中考',year:2017+(i%10),type:'选择题',diff:1+i%5,value:1+i%5,part:Math.floor(i/120),stamp:'test'}));

@@ -4,12 +4,12 @@ const fs = require('node:fs');
 const cp = require('node:child_process');
 const assert = require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({executablePath:cp.execSync('which google-chrome').toString().trim(),headless:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||cp.execSync('which google-chrome').toString().trim(),headless:true});
  try{
  const p=await browser.newPage();
  p.setDefaultTimeout(18000);
  const origin='https://math.example.test';
- const errors=[];let parts=0,finished=0,fail=false;
+ const errors=[];let calls=0;
  p.on('pageerror',err=>errors.push(err.message));
  const rows=Array.from({length:9915},(_,i)=>({id:'p'+i,stamp:'a'+i,title:'例题 '+i,topic:i%8===0?'A13':['A1','A10','F14','I4.2'][i%4],year:2017+i%10,type:'解答题',diff:1+i%5,value:3,text:'单元测试',part:Math.floor(i/120),source:'样本中考'}));
  const files={'manifest.json':{format:'zk-math-1',count:rows.length,pages:[{path:'catalog/00.json',count:rows.length}],parts:{}},'catalog/00.json':rows};
@@ -20,17 +20,9 @@ const assert = require('node:assert/strict');
  await p.route('**/*',async route=>{
   let req=route.request(),url=new URL(req.url());
   assert.equal(url.origin,origin);
-  if(url.pathname==='/access/login')return route.fulfill({contentType:'text/html',body:"<script>location.replace('/#github-import')</script>"});
-  if(url.pathname==='/access/finish'){finished++;return route.fulfill({status:204})}
-  if(url.pathname==='/access/part'){
-   assert.equal(req.method(),'POST');assert.equal(req.headers()['x-exam'],'import');
-   parts++;const path=url.searchParams.get('file');
-   if(fail&&path==='data/001.json')return route.fulfill({status:403});
-   return route.fulfill({json:files[path]})
-  }
   const path=url.pathname==='/'?'index.html':url.pathname.slice(1);
   if(!['index.html','app.js','app.css','core.js','word.js','zuoyebang.png'].includes(path))return route.fulfill({status:404});
-  await route.fulfill({path:'dist/'+path})
+  calls++;await route.fulfill({path:'dist/'+path})
  });
  // Exercise platform detection on a synthetic page before entering the normal login flow.
  await p.addInitScript(()=>{
@@ -53,10 +45,14 @@ const assert = require('node:assert/strict');
  console.log('Platform UI sizes passed: Mac 100%, Windows 97% including platform fallback');
  await p.setViewportSize({width:1280,height:810});
  await p.goto(origin);await p.waitForSelector('#library[open]');
- assert.equal(await p.innerText('#gateway'),'用 GitHub 登录');
- await p.click('#gateway');await p.waitForSelector('#detail .ratings');await p.waitForSelector('#library',{state:'hidden'});
- assert.equal(await p.evaluate(()=>bank.complete),360);assert.equal(parts,5);
- await p.click('#star');await p.reload();await p.waitForSelector('#paper h1');assert.equal(parts,5);assert.ok(finished>=1);
+ assert.equal(new URL(await p.getAttribute('#gateway','href')).hostname,'github.com');
+ const inject=async data=>p.evaluate(files=>{
+  const dt=new DataTransfer(),archive=docZip(Object.entries(files).map(([n,v])=>['fixture/'+n,JSON.stringify(v)]));
+  dt.items.add(new File([archive],'questions.zip'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+ },data);
+ await inject(files);await p.waitForSelector('#detail .ratings');await p.waitForSelector('#library',{state:'hidden'});
+ assert.equal(await p.evaluate(()=>bank.complete),360);
+ await p.click('#star');await p.reload();await p.waitForSelector('#paper h1');
  assert.equal(await p.locator('#chapters .group').count(),11);
  assert.equal(await p.locator('#chapters [data-topic="A1"] small').innerText(),'2479');
  assert.equal(await p.locator('#chapters .leaf').count(),10);
@@ -173,9 +169,9 @@ const assert = require('node:assert/strict');
  assert.equal(await p.locator('#detail img').count(),2);
  assert.equal(await p.innerText('#detail h1'),'图片题');
  console.log('Image-only local entry with pasted solution passed');
- await p.click('#gear');await p.click('#db');fail=true;await p.click('#gateway');
- await p.getByText('授权过期',{exact:false}).waitFor({state:'visible'});
+ await p.click('#gear');await p.click('#db');delete files['data/001.json'];await inject(files);
+ await p.getByText('没有替换原题库',{exact:false}).waitFor({state:'visible'});
  assert.equal(await p.evaluate(async()=>{let x=await dbOp(db,'active');return x.version===bank.version&&x.complete===360}),true);
- assert.deepEqual(errors,[]);console.log('Login client automatic import, remembered offline copy and interruption recovery passed')
+ assert.deepEqual(errors,[]);console.log('Private ZIP import, remembered offline copy and interruption recovery passed')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})
