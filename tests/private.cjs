@@ -28,7 +28,7 @@ if(process.env.FIXTURE_DIR){
  add(exam,'manifest.json',meta)
 }
 const token='github_'+'pat_'+'z'.repeat(50)
-async function intercept(route){
+async function intercept(route,expected=token){
  const req=route.request(),url=new URL(req.url()),u=url.pathname,method=req.method()
  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, PUT, OPTIONS','access-control-allow-headers':'authorization,content-type'}
  const reply=(json,status=200)=>route.fulfill({json,status,headers})
@@ -40,7 +40,7 @@ async function intercept(route){
  if(url.origin!==api){issues.push(url.origin);return route.abort()}
  if(method==='OPTIONS')return reply({})
  reads++
- assert.equal(req.headers().authorization,'Bearer '+token)
+ assert.equal(req.headers().authorization,'Bearer '+expected)
  if(u==='/user')return reply({id:365438169,login:'haleyjen'})
  const repo='/repos/haleyjen/math-data'
  assert.ok(u.startsWith(repo))
@@ -61,7 +61,7 @@ async function intercept(route){
   assert.ok(key==='profile.json'||/^pictures\/clip[a-f0-9]+\.png$/.test(key))
   if(v.sha!==profileFiles.get(key)?.sha)return reply({},409)
   const data=Buffer.from(v.content,'base64')
-  assert.equal(data.includes(token),false);writes++
+  assert.equal(data.includes(expected),false);writes++
   return reply({content:{sha:add(profileFiles,key,data)}})
  }
  issues.push(path);return reply({},404)
@@ -81,6 +81,77 @@ async function sync(p){
  await p.waitForSelector('#detail .ratings')
 }
 function saved(){return JSON.parse(objects.get(profileFiles.get('profile.json').sha))}
+async function testAccount(b){
+ const config={client:'clientForTests12345',slug:'math-for-test'}
+ const access='ghu_'+'s'.repeat(30),refresh='ghr_'+'t'.repeat(40)
+ let setup=true,exchanges=0,renewed=0,tamper=false,challenge=''
+ const p=await b.newPage({viewport:{width:1280,height:820}})
+ p.setDefaultTimeout(10000)
+ p.on('pageerror',e=>issues.push(e.message))
+ p.on('dialog',d=>d.accept())
+ await p.route('**/*',async route=>{
+  try{
+   const req=route.request(),url=new URL(req.url()),u=url.pathname
+   if(url.origin===new URL(root).origin&&u==='/math/'){
+    const body=fs.readFileSync('dist/index.html','utf8')
+     .replace(/<meta name="github-exchange"[^>]*>/,'')
+     .replace('</head>','<meta name="github-exchange" content="https://login.example.invalid"></head>')
+     .replace(/connect-src https:\/\/api\.github\.com[^;]*;/,'connect-src https://api.github.com https://login.example.invalid;')
+    return route.fulfill({body,contentType:'text/html'})
+   }
+   if(url.origin==='https://github.com'){
+    const state=url.searchParams.get('state')
+    let next
+    if(u==='/settings/apps/new'){
+     const manifest=JSON.parse(new URLSearchParams(req.postData()).get('manifest'))
+     assert.equal(manifest.public,false);assert.deepEqual(manifest.default_permissions,{contents:'write'})
+     assert.equal(manifest.redirect_url,root)
+     next=root+'?code=testAppRegister&state='+state
+    }else if(u==='/apps/'+config.slug+'/installations/new'){
+     next=root+'?installation_id=23&setup_action=install'
+    }else{
+     assert.equal(u,'/login/oauth/authorize');assert.equal(url.searchParams.get('redirect_uri'),root)
+     challenge=url.searchParams.get('code_challenge');assert.equal(challenge.length,43)
+     next=root+'?code=testAuthorize&state='+(tamper?'invalid':state)
+    }
+    return route.fulfill({contentType:'text/html',body:'<script>location.replace('+JSON.stringify(next)+')</script>'})
+   }
+   if(url.origin==='https://login.example.invalid'){
+    const headers={'access-control-allow-origin':new URL(root).origin,'access-control-allow-headers':'content-type','access-control-allow-methods':'POST,OPTIONS'}
+    const ok=json=>route.fulfill({headers,json})
+    if(req.method()==='OPTIONS')return ok({})
+    const x=req.postDataJSON()
+    if(u==='/config')return ok(setup?{setup:true}:config)
+    if(u==='/register'){assert.equal(x.code,'testAppRegister');setup=false;return ok(config)}
+    if(u==='/exchange'){
+     assert.equal(x.code,'testAuthorize')
+     assert.equal(crypto.createHash('sha256').update(x.verifier).digest('base64url'),challenge)
+     exchanges++;return ok({access,refresh,seconds:3600})
+    }
+    if(u==='/renew'){assert.equal(x.refresh,refresh);renewed++;return ok({access,refresh,seconds:7200})}
+    throw Error('unexpected route')
+   }
+   await intercept(route,access)
+  }catch(e){issues.push(e.message);return route.abort()}
+ })
+ await p.goto(root);await p.waitForSelector('#library[open]')
+ assert.equal(await p.isVisible('#cloudKey'),false)
+ await p.click('#githubSignIn');await p.waitForSelector('#detail .ratings');await sync(p)
+ assert.equal(exchanges,1);assert.equal(p.url(),root)
+ assert.equal(await p.evaluate(()=>bank.complete),9915)
+ assert.ok(!JSON.stringify(await p.evaluate(()=>[localStorage,sessionStorage])).includes(access))
+ await p.addInitScript(()=>{const real=Date.now;Date.now=()=>real()+3700000})
+ await p.reload();await sync(p);assert.equal(renewed,1);assert.equal(exchanges,1)
+ await p.click('#syncState');await p.click('#disconnect');await p.waitForSelector('#githubSignIn')
+ tamper=true;await p.click('#githubSignIn')
+ await p.getByText('授权校验失败',{exact:false}).waitFor()
+ assert.equal(exchanges,1)
+ tamper=false;await p.click('#githubSignIn');await p.waitForSelector('#detail .ratings');await sync(p)
+ assert.equal(exchanges,2);assert.deepEqual(issues,[])
+ console.log('PASS owner setup, GitHub-only form, PKCE, cache renewal, disconnect, invalid callback rejection and repeat sign-in')
+ await p.close()
+}
+
 async function run(){
  const b=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome'})
  try{
@@ -137,6 +208,7 @@ async function run(){
   await p.locator('#syncState.warning').waitFor({state:'attached'})
   assert.equal(writes,m);assert.deepEqual(issues,[])
   console.log('PASS privacy change blocked writes')
+  privacy=true;await testAccount(b)
  }catch(e){console.log(issues.slice(0,4));for(const c of b.contexts())for(const p of c.pages())console.log(await p.evaluate(()=>['syncState','cloudMessage','progress'].map(k=>document.getElementById(k)?.textContent)));throw e}
  finally{await b.close()}
 }

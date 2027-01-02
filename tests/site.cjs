@@ -27,7 +27,8 @@ async function checkShell(page){
  assert.equal(new URL(gate).pathname,'/login');
  assert.equal(new URL(gate).searchParams.get('return_to'),'/haleyjen/math-data/archive/refs/heads/main.zip');
  assert.equal(await p.getAttribute('#direct a','href'),'https://github.com/haleyjen/math-data/archive/refs/heads/main.zip');
- assert.match(await p.innerText('#upgradePanel .version .note'),/3\.5\.0/);
+ assert.match(await p.innerText('#upgradePanel .version .note'),/3\.6\.0/);
+ assert.equal(await p.isVisible('#githubSignIn'),!!await p.locator('meta[name=github-exchange]').count());assert.equal(await p.isVisible('#cloudKey'),false);
  console.log('GitHub Pages entry checked');
  await p.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['bad'],'bad.txt'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))});
  assert.match(await p.innerText('#progress'),/ZIP/);

@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-test('the static build has no backend or third party script dependency',async()=>{
+test('the Pages build loads local scripts only with a fixed list of API destinations',async()=>{
  const html=await readFile('dist/index.html','utf8');
  const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(x=>x[1].split('?')[0]);
  assert.deepEqual(scripts,['core.js','word.js','cloud.js','app.js']);
  assert.match(html,/https:\/\/github\.com\/login/);
- assert.match(html,/connect-src https:\/\/api\.github\.com;/);
+ const endpoint=html.match(/<meta name="github-exchange" content="([^"]+)"/)?.[1]||'';
+ if(endpoint)assert.match(endpoint,/^https:\/\/[a-z0-9.-]+$/);
+ assert.ok(html.includes('connect-src https://api.github.com'+(endpoint?' '+endpoint:'')+';'));
  assert.doesNotMatch(html,/unsafe-eval/);
  assert.match(html,/<input type="password" id="cloudKey"[^>]+>/);
  assert.doesNotMatch(html,/<input [^>]*id="cloudKey"[^>]*value=/);
