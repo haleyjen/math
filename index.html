@@ -2,11 +2,11 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>中考题库</title>
 <link rel="icon" type="image/png" sizes="256x256" href="zuoyebang.png">
 <link rel="apple-touch-icon" href="zuoyebang.png">
-<link rel="stylesheet" href="app.css?v=341ed1">
+<link rel="stylesheet" href="app.css?v=350">
 </head><body>
 <main>
 <aside id="sidebar">
@@ -15,7 +15,7 @@
  <button class="plain" id="all"><i data-ico="books" aria-hidden="true"></i> 全部知识点<small id="allCount"></small></button>
  <div class="tree-title">知识目录<button id="treeOptions" class="plain icon" aria-label="目录选项" title="目录选项" popovertarget="organize"><i data-ico="tune" aria-hidden="true"></i></button></div>
  <nav id="chapters" aria-label="知识目录"></nav>
- <div class="base"><button id="gear" title="设置" aria-label="设置" class="plain icon" popovertarget="settings"><i data-ico="settings" aria-hidden="true"></i></button><span id="state" role="status"></span></div>
+ <div class="base"><button id="gear" title="设置" aria-label="设置" class="plain icon" popovertarget="settings"><i data-ico="settings" aria-hidden="true"></i></button><button id="syncState" class="plain" type="button">连接私库</button><span id="state" role="status"></span></div>
 </aside>
 <div id="shade"></div>
 <section id="center">
@@ -65,7 +65,7 @@
 </div>
 <dialog id="upgradePanel">
  <div class="row"><h2>更新程序</h2><button class="plain icon close" aria-label="关闭"><i data-ico="close" aria-hidden="true"></i></button></div>
- <div class="version"><i data-ico="refresh" aria-hidden="true"></i><div><b>中考题库</b><div class="note">当前版本 3.4.2　网页版</div></div></div>
+ <div class="version"><i data-ico="refresh" aria-hidden="true"></i><div><b>中考题库</b><div class="note">当前版本 3.5.0　网页版</div></div></div>
  <p>刷新网页即可使用已发布的最新版本。此浏览器中的题库、收藏和题单会保留。</p>
  <button class="blue" id="refresh"><i data-ico="refresh" aria-hidden="true"></i> 刷新程序</button>
  <p class="hint">仅更新题目或解析，请打开左下角的「题库与备份」。</p>
@@ -81,15 +81,29 @@
 <dialog id="library"><div class="row"><div class="logo"><img width="24" height="24" src="zuoyebang.png" alt=""> 中考题库</div><button id="closeDb">关闭</button></div>
 <div class="intro"><small>2017 — 2026　/　十年真题</small>
 <h1 id="greeting">打开你的题库</h1>
-<p id="lead">第一次打开请从 GitHub 获取题库。以后在本设备直接打开。</p>
+<p id="lead"></p>
+<div id="connectBox">
+<details id="linkOptions">
+<summary>连接 GitHub 私库</summary>
+<div class="syncForm">
+<a href="https://github.com/settings/personal-access-tokens/new?name=Zhongkao-Math&amp;target_name=haleyjen&amp;contents=write&amp;expires_in=90" target="_blank" rel="noopener noreferrer">在 GitHub 创建细粒度令牌 ↗</a>
+<p>选择 Only select repositories，仅勾选 <b>math-data</b>，将 Contents 设为 Read and write。仅在此处粘贴令牌。</p>
+<input type="password" id="cloudKey" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="私库访问令牌">
+<label><input type="checkbox" id="trust"> 在这台私人电脑上记住授权</label>
+<button class="blue" id="connect">连接并同步</button>
+</div>
+</details></div>
+<div class="row"><button id="syncNow" class="blue" hidden>同步</button><button id="disconnect" hidden>断开连接</button></div>
+<p id="cloudMessage" role="alert"></p>
+<details id="localOptions"><summary>使用本机 ZIP 文件</summary>
 <a class="gateway" id="gateway" target="_blank" rel="noopener noreferrer" href="https://github.com/login?return_to=%2Fhaleyjen%2Fmath-data%2Farchive%2Frefs%2Fheads%2Fmain.zip">登录 GitHub 获取题库</a>
 <p class="direct" id="direct">已登录 GitHub？<a target="_blank" rel="noopener noreferrer" href="https://github.com/haleyjen/math-data/archive/refs/heads/main.zip">直接下载题库 ZIP</a></p>
 <button id="pick" type="button"><b>拖入 ZIP 或点此选择</b><span>支持 GitHub 私库包和 4.0 教师版主包，无需解压</span></button>
-<p id="progress" role="status" aria-live="polite"></p></div>
-<p class="note" id="localHelp">仅在个人设备上使用。题库、收藏和修改保存在此浏览器中，清除站点数据前请先备份。</p><div class="row manage"><button id="backup">导出个人备份</button><button id="restore">恢复备份</button><button id="remove">移除本机题库</button></div></dialog>
+</details><p id="progress" role="status" aria-live="polite"></p></div>
+<p class="note" id="localHelp">私库连接后会在本机缓存已读内容。换设备前请等左下角显示「已同步」。未连接时，个人修改仅保存在本机。</p><div class="row manage"><button id="backup">导出个人备份</button><button id="restore">恢复备份</button><button id="remove">移除本机题库</button></div></dialog>
 <dialog id="folder"><div class="row"><h2>题单</h2><button id="closeBag">返回选题</button></div><input id="heading" value="中考数学精选练习" aria-label="讲义名称"><div id="picked"></div><p class="note" id="bagInfo"></p><div class="row"><button id="empty">清空</button><button id="student" class="blue">学生版 Word</button><button id="teacher">教师版 Word</button></div></dialog>
 <dialog id="build"><h2>快速组卷</h2><p>从当前筛选结果中选题。同类题优先挑一道，保留题单中已有的题目。</p><div class="row" id="counts"></div><p class="note">基础 1–2 星 · 中档 3 星 · 提高 4–5 星</p><div class="row"><button id="cancelBuild">取消</button><button id="assemble" class="blue">加入题单</button></div></dialog>
 <input id="file" type="file" accept=".zip" hidden><input id="load" type="file" accept=".json" hidden>
 <div id="toast" role="status" hidden></div>
-<script src="core.js?v=342gh"></script><script src="word.js"></script><script src="app.js?v=342gh"></script>
+<script src="core.js?v=342gh"></script><script src="word.js"></script><script src="cloud.js?v=350"></script><script src="app.js?v=350"></script>
 </body></html>

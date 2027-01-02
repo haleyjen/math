@@ -21,7 +21,7 @@ const assert = require('node:assert/strict');
   let req=route.request(),url=new URL(req.url());
   assert.equal(url.origin,origin);
   const path=url.pathname==='/'?'index.html':url.pathname.slice(1);
-  if(!['index.html','app.js','app.css','core.js','word.js','zuoyebang.png'].includes(path))return route.fulfill({status:404});
+  if(!['index.html','app.js','cloud.js','app.css','core.js','word.js','zuoyebang.png'].includes(path))return route.fulfill({status:404});
   calls++;await route.fulfill({path:'dist/'+path})
  });
  // Exercise platform detection on a synthetic page before entering the normal login flow.

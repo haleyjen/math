@@ -12,9 +12,10 @@ function el(name,s,cls){let e=document.createElement(name);if(s!==undefined)e.te
 function button(s,f){let b=el('button',s);b.onclick=f;return b}
 function toast(s){clearTimeout(timer);let t=$('toast');t.textContent=s;t.hidden=false;timer=setTimeout(()=>t.hidden=true,3200)}
 function download(data,name){let url=URL.createObjectURL(data),a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
-function save(){
+function save(navigation=false){
  $('total').textContent=mine.bag.length;let copy=structuredClone(mine);
  writing=writing.catch(()=>{}).then(()=>dbOp(db,'personal','put',copy));
+ if(!navigation)privateBank.changed();
  writing.then(()=>$('state').textContent='',()=>{$('state').textContent='保存失败，请备份';toast('存储空间或权限不足，请备份')});return writing
 }
 // Keep personal images separate from the small record saved during navigation.
@@ -48,7 +49,7 @@ async function commitPersonal(next,added={}){
     s.put(next,'personal')
    }catch(err){tx.abort();reject(err)}
   });
-  mine=next
+  mine=next;privateBank.changed()
  }finally{main.inert=false;committing=false}
 }
 function validateRecord(x){
@@ -142,7 +143,7 @@ function solutionMedia(q){let n=el('div');for(let k of q.solutions||[])n.append(
 async function detail(r){
  let a={html:'',answer:r.answer||'',pictures:[],solutions:[],images:{}};
  if(r.local){a.html='';a.answer=r.answer||''}
- else if(r.full){let key=bank.version+'/'+r.part;if(!cache.has(key)){cache.set(key,dbOp(db,key));if(cache.size>4)cache.delete(cache.keys().next().value)}
+ else if(r.full){let key=bank.version+'/'+r.part;if(!cache.has(key)){cache.set(key,privateBank.part(bank,r.part).catch(e=>{cache.delete(key);throw e}));if(cache.size>4)cache.delete(cache.keys().next().value)}
  let p=await cache.get(key);if(!p?.questions?.[r.id])throw Error('题目分卷不可用，请重新打开题库');
  a={...p.questions[r.id],images:p.images}}
  const changes=r.local?r:mine.edits[r.id];
@@ -564,7 +565,7 @@ async function show(reset=true){
  $('where').append(group,icon('right'),leaf);leaf.title=labelOf(r.topic);
  $('type').textContent=r.type;$('source').textContent=[r.year?r.year+'年':'',r.source].filter(Boolean).join(' · ');
  $('deleteOwn').hidden=!r.local;
- mine.last=cur;save();sync();
+ mine.last=cur;save(true);sync();
  try{
   let q=await detail(r);if(rev!==token)return;
   let head=el('div',undefined,'headline'),h=el('h1',title(r),'srOnly'),rating=el('div',undefined,'ratings');
@@ -721,7 +722,7 @@ function editor(r,q){
    setEditing(false);
    if(local){resetFilters();sourceOptions($('sourceFilter').value==='own'?'own':'both');expanded.add(topic.value[0]);rememberNav()}
    activate(bank,false);
-   toast(cur===id?'已保存到本机':'已保存，当前筛选条件下不显示该题')
+   toast(cur===id?(privateBank.connected()?'已保存，正在同步到私库':'已保存到本机'):'已保存，当前筛选条件下不显示该题')
   }catch(err){status.textContent=err.name==='QuotaExceededError'?'本机存储空间不足，未保存':'未能保存，请重试'}
   finally{submitting=false;commit.disabled=abort.disabled=false}
  }
@@ -754,9 +755,8 @@ function build(pool,request,old){
 
 function setup(){
  $('library').classList.toggle('loaded',!!bank);
- $('greeting').textContent=bank?'管理本机题库':'打开中考题库';
- $('lead').textContent=bank?'题库已保存在这个浏览器。更新题库时会保留你的收藏、题单和个人修改。':'第一次使用，登录 GitHub 获取题库，把下载的 ZIP 拖到这里即可。下次打开直接进入选题。';
- $('gateway').textContent=bank?'从 GitHub 获取新版题库':'登录 GitHub 获取题库';
+ $('greeting').textContent=bank?'题库与备份':'打开中考题库';
+ privateBank.paint();
  $('closeDb').disabled=!bank;$('remove').disabled=$('restore').disabled=$('backup').disabled=!bank;
  $('progress').textContent=bank?'本机索引 '+num(bank.rows.length)+' 题，资料齐全 '+num(bank.complete)+' 题。':'';
  if(!$('library').open)$('library').showModal()
@@ -917,6 +917,7 @@ function wire(){
   setup();openLocal(files[0])
  });
  $('remove').onclick=async()=>{
+ if(privateBank.dirty())return toast('请先完成私库同步');
  if(!bank||!confirm('移除本机缓存的题库？收藏和个人修改会保留。'))return;
  await dbOp(db,'active','delete');for(let i=0;i<=82;i++)await dbOp(db,bank.version+'/'+i,'delete');location.reload()
  };
@@ -934,10 +935,11 @@ function wire(){
  if(ed&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
   e.preventDefault();$('detail').querySelector('form')?.requestSubmit();return
  }
- if(e.key==='Escape')document.body.classList.remove('drawer');if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='k'){e.preventDefault();$('q').focus()};return}if(e.target.matches('textarea,input,select')||document.querySelector('.menu:popover-open')||document.querySelector('dialog[open]')||!bank||ed)return;
+ if(e.key==='Escape')document.body.classList.remove('drawer');if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='k'){e.preventDefault();$('q').focus()};return}if(e.target.matches('textarea,input,select')||document.querySelector('.menu:popover-open')||document.querySelector('dialog[open]')||!bank||ed||installing)return;
  if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1)});
- window.onbeforeunload=e=>{if(ed||installing||committing){e.preventDefault();e.returnValue=''}}
+ window.onbeforeunload=e=>{if(ed||installing||committing||privateBank.dirty()){e.preventDefault();e.returnValue=''}}
 }
-(async()=>{wire();try{db=await openDB();mine=await dbOp(db,'personal')||fresh();let active=await dbOp(db,'active');if(active)activate(active);
- if(!active)setup()}
+(async()=>{wire();try{db=await openDB();mine=await dbOp(db,'personal')||fresh();let active=await dbOp(db,'active');bank=active||null;
+ if(!active)setup();
+ if(!await privateBank.boot()&&active)activate(active)}
 catch(e){$('paper').textContent='无法打开本机存储，请允许浏览器保存网站数据。'+e.message}})()

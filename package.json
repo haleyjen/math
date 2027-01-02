@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "node server/build.mjs",
-    "test": "npm run build && node --test tests/oauth.mjs && node tests/login.cjs"
+    "test": "npm run build && node tests/login.cjs && node tests/private.cjs"
   },
   "devDependencies": {"playwright-core": "1.52.0"}
 }

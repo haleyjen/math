@@ -1,0 +1,34 @@
+name: Verify published question bank
+on:
+  push:
+    branches: [main]
+    paths: ['app.js', 'cloud.js', 'index.html', 'app.css', 'tests/**', '.github/workflows/check-math-private.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Simulate two devices and test legacy data with no credentials
+        run: npm test
+      - name: Verify the live Pages build and anonymous access to the private store
+        run: |
+          set -euo pipefail
+          for page in index.html cloud.js app.js app.css; do
+            for i in {1..26}; do
+              if curl -fsSL --max-time 15 "https://haleyjen.github.io/math/${page#index.html}" -o "$RUNNER_TEMP/served" && cmp -s "$RUNNER_TEMP/served" "dist/$page"; then break; fi
+              sleep 6
+            done
+            cmp "$RUNNER_TEMP/served" "dist/$page"
+            echo "Verified $page"
+          done
+          node tests/site.cjs
