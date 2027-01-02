@@ -306,3 +306,17 @@ html.windows{font-size:calc(var(--base-size) * .97)}
  #detail form .editSource{gap:.375rem;grid-template-columns:5.25rem minmax(5rem,1fr) 4.15rem}
  #detail form .entry-actions button{font-size:.875rem;padding:.38rem .7rem}
 }
+#library summary{cursor:pointer;list-style:none}
+#library summary::-webkit-details-marker{display:none}
+#linkOptions summary,#connect{display:block;text-align:center;background:var(--blue);color:white;width:100%;border-radius:.625rem;padding:.8rem;font-weight:550}
+#linkOptions[open] summary{color:var(--ink);background:transparent;padding:.1rem 0 .65rem;text-align:left}
+#linkOptions[open] summary:after{content:'收起';float:right;color:var(--muted);font-size:.8rem}
+.syncForm{font-size:.84rem}.syncForm a,#localOptions a:not(.gateway){color:#165cc7}
+.syncForm p{font-size:.82rem;margin:.5rem 0;color:#55647d}.syncForm label{display:flex;align-items:center;gap:.35rem;margin:.75rem 0}
+#cloudKey{display:block;width:100%;min-width:0;padding:.62rem .75rem}
+#localOptions{margin-top:.8rem}#localOptions summary{font-size:.85rem;text-align:center;color:#446183;padding:.4rem 0}
+#localOptions[open] summary{padding-bottom:.75rem}
+#cloudMessage,#syncState.warning{color:#ae401f}#cloudMessage:empty{display:none}
+#syncState{font-size:.8rem;color:#577092;padding:.35rem .4rem}
+#syncState:hover{color:#165cc7}
+#library[aria-busy=true] summary{pointer-events:none}
