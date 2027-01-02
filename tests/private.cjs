@@ -76,7 +76,8 @@ async function start(b){
  return p
 }
 async function sync(p){
- await p.waitForFunction(()=>document.querySelector('#syncState').textContent==='已同步'&&!document.querySelector('#library[open]'))
+ await p.locator('#library').waitFor({state:'hidden'})
+ await p.locator('#syncState').filter({hasText:/^已同步$/}).waitFor({state:'attached'})
  await p.waitForSelector('#detail .ratings')
 }
 function saved(){return JSON.parse(objects.get(profileFiles.get('profile.json').sha))}
@@ -127,13 +128,13 @@ async function run(){
   console.log('PASS remembered authorization and second device restoration')
   await other.click('#star');await sync(other)
   const n=writes;await p.click('#star')
-  await p.waitForFunction(()=>document.getElementById('syncState').classList.contains('warning'))
+  await p.locator('#syncState.warning').waitFor({state:'attached'})
   assert.equal(writes,n)
   await p.click('#syncState');await p.click('#syncNow');await sync(p)
   assert.deepEqual(issues,[])
   console.log('PASS stale writes blocked and manual resync succeeded')
   privacy=false;const m=writes;await p.click('#add')
-  await p.waitForFunction(()=>document.getElementById('syncState').classList.contains('warning'))
+  await p.locator('#syncState.warning').waitFor({state:'attached'})
   assert.equal(writes,m);assert.deepEqual(issues,[])
   console.log('PASS privacy change blocked writes')
  }catch(e){console.log(issues.slice(0,4));for(const c of b.contexts())for(const p of c.pages())console.log(await p.evaluate(()=>['syncState','cloudMessage','progress'].map(k=>document.getElementById(k)?.textContent)));throw e}

@@ -9,7 +9,9 @@ on:
       - tests/login.cjs
       - tests/oauth.mjs
       - server/**
-      - netlify/functions/**
+      - cloud.js
+      - tests/private.cjs
+      - app.css
       - app.js
       - core.js
       - index.html
@@ -19,16 +21,26 @@ permissions:
 jobs:
   browser-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install browser test client
-        run: npm install --ignore-scripts --no-save --no-package-lock playwright-core@1.52.0
-      - name: Exercise login service with mock identities and test private-repository access controls
-        run: node server/build.mjs && node --test tests/oauth.mjs
-      - name: Verify first sign-in, browser cache and recovery without real data
-        run: node tests/login.cjs
-      - name: Check public launch and private access using synthetic data only
-        run: node tests/site.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Simulate two devices and test legacy data with no credentials
+        run: npm test
+      - name: Verify the live Pages build and anonymous access to the private store
+        run: |
+          set -euo pipefail
+          for page in index.html cloud.js app.js app.css; do
+            for i in {1..26}; do
+              if curl -fsSL --max-time 15 "https://haleyjen.github.io/math/${page#index.html}" -o "$RUNNER_TEMP/served" && cmp -s "$RUNNER_TEMP/served" "dist/$page"; then break; fi
+              sleep 6
+            done
+            cmp "$RUNNER_TEMP/served" "dist/$page"
+            echo "Verified $page"
+          done
+          node tests/site.cjs
