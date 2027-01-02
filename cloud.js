@@ -9,23 +9,144 @@ const privateBank=(()=>{
  const from64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
  const err=message=>Object.assign(new Error(message),{privateMessage:true})
  const display=e=>e?.privateMessage?e.message:'同步未完成。已保留原来的数据，请检查网络或浏览器存储空间。'
- const messages={401:'授权已过期，请重新连接私库。',403:'无法读写，请检查 Contents 权限和 GitHub 请求额度。',404:'无法读取 math-data 私库，请检查令牌授权的仓库。',409:'另一台设备已修改资料，请点「同步」合并更改。',422:'私库内容有变化，请重新同步。',413:'数据过大，请先导出备份。'}
- let auth=null,revision=0,finished=0,waiting,job,issue='',syncing=false,head=null,known={}
+ const messages={401:'授权已过期，请重新连接私库。',403:'无法读写，请检查 Contents 权限和 GitHub 请求额度。',404:'无法读取 math-data 私库，请确认应用已安装到 math-data。',409:'另一台设备已修改资料，请点「同步」合并更改。',422:'私库内容有变化，请重新同步。',413:'数据过大，请先导出备份。'}
+ let auth=null,renewing=null,revision=0,finished=0,waiting,job,issue='',syncing=false,head=null,known={}
  const dirty=()=>!!(auth&&(revision!==finished||job||syncing))
  const label=()=>issue?'待同步':syncing||job?'同步中':auth?(revision===finished?'已同步':'待同步'):'连接私库'
  function paint(){
   const b=$('syncState')
   b.textContent=label();b.title=issue||'GitHub 私库 · 题库与备份';b.classList.toggle('warning',!!issue)
-  $('connectBox').hidden=!!auth&&!issue
+  $('connectBox').hidden=!!auth&&!issue; $('installApp').hidden=!issue||issue!==messages[404]||!$('installApp').onclick
   $('syncNow').hidden=$('disconnect').hidden=!auth
-  $('lead').textContent=auth?'真题来自 math-data 私库。收藏、题单、自录题、配图和修改会自动同步。':'连接后直接读取真题，并把这台设备已有的收藏、题单、自录题和修改同步到私库。'
+  $('lead').textContent=auth?'真题来自 math-data 私库。收藏、题单、自录题、配图和修改会自动同步。':'登录后自动读取私库，同步收藏、题单和改题记录。'
   $('cloudMessage').textContent=issue
+ }
+ // OAuth is bound to this tab. Only one-time codes go to the restricted exchange service.
+ const page='https://haleyjen.github.io/math/',relay=document.querySelector('meta[name="github-exchange"]')?.content||''
+ const pendingKey='math/github/pending', lifetime=15*60*1000
+ const b64url=b=>to64(b).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+ const nonce=()=>b64url(crypto.getRandomValues(new Uint8Array(32)))
+ const expired=()=>err('登录已过期，请重新用 GitHub 登录。')
+ const validConfig=x=>typeof x?.client==='string'&&/^[\w-]{10,128}$/.test(x.client)&&typeof x.slug==='string'&&/^[a-z0-9-]{2,100}$/.test(x.slug)
+ const validAccess=x=>typeof x==='string'&&/^ghu_[a-zA-Z0-9_]{20,512}$/.test(x)
+ const validRefresh=x=>typeof x==='string'&&/^ghr_[a-zA-Z0-9_]{20,512}$/.test(x)
+ const validSession=g=>validConfig(g)&&validAccess(g.access)&&(!g.refresh||validRefresh(g.refresh))&&Number.isFinite(g.until)
+ const savePending=x=>sessionStorage.setItem(pendingKey,JSON.stringify({...x,time:Date.now()}))
+ async function send(path,payload={}){
+  if(!relay||!/^https:\/\/[a-z0-9.-]+$/.test(relay))throw err('登录服务尚未启用。')
+  let r
+  try{
+   r=await fetch(relay+path,{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)})
+   const value=await r.json()
+   if(r.ok)return value
+   if(value.reason==='owner')throw err('请用题库所有者 haleyjen 的 GitHub 账号授权。')
+   if(value.reason==='manifest')throw err('未完成 GitHub 应用确认，请重试。')
+   if(r.status===401)throw expired()
+  }catch(e){if(e.privateMessage)throw e}
+  throw err('暂时无法完成 GitHub 授权，请检查网络后再试。')
+ }
+ function asSession(config,res){
+  const g={client:config.client,slug:config.slug,access:res.access,refresh:res.refresh||'',until:res.seconds?Date.now()+res.seconds*1000:0}
+  if(!validSession(g)||!g.until||!g.refresh)throw expired()
+  return g
+ }
+ async function authorize(config,remember){
+  if(!validConfig(config))throw err('GitHub 应用尚未配置。')
+  const verifier=nonce(),state=nonce()
+  const challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',encode(verifier))))
+  savePending({step:'login',verifier,state,remember,config})
+  const url=new URL('https://github.com/login/oauth/authorize')
+  url.search=new URLSearchParams({client_id:config.client,redirect_uri:page,state,code_challenge:challenge,code_challenge_method:'S256',scope:'offline_access',allow_signup:'false',login:'haleyjen'})
+  location.assign(url)
+ }
+ function register(remember){
+  const state=nonce()
+  savePending({step:'register',state,remember})
+  const manifest={name:'HaleyMath-'+nonce().slice(0,8),url:page,redirect_url:page,callback_urls:[page],setup_url:page,public:false,request_oauth_on_install:false,hook_attributes:{active:false},default_permissions:{contents:'write'},description:'中考题库 · 仅选择 math-data，用于读取真题并同步个人修改、收藏和题单。'}
+  const form=document.createElement('form'),field=document.createElement('input')
+  form.method='post';form.action='https://github.com/settings/apps/new?state='+state
+  field.type='hidden';field.name='manifest';field.value=JSON.stringify(manifest)
+  form.append(field);document.body.append(form);form.submit();form.remove()
+ }
+ function installApp(config,remember){
+  if(!validConfig(config))throw err('未能取得 GitHub 应用配置。')
+  savePending({step:'install',config,remember})
+  location.assign('https://github.com/apps/'+config.slug+'/installations/new')
+ }
+ async function begin(){
+  if(ed||syncing||installing||job||committing||(dirty()&&!issue))return toast('请先完成编辑和同步')
+  if(location.origin!==new URL(page).origin)return void ($('cloudMessage').textContent='请在正式的 GitHub Pages 网址登录。')
+  const b=$('githubSignIn');b.disabled=true;sessionStorage.removeItem(pendingKey)
+  $('cloudMessage').textContent='';$('progress').textContent='正在连接 GitHub…'
+  try{
+   await writing
+   const config=await send('/config'),remember=$('rememberAccount').checked
+   if(config.setup){
+    if(!confirm('首次启用时，请确保已在这个浏览器登录 haleyjen。接下来点 Create GitHub App，再选 Only select repositories，只勾选 math-data。以后直接用账号登录。'))return
+    register(remember)
+   }else await authorize(config,remember)
+  }catch(e){$('cloudMessage').textContent=display(e)}
+  finally{b.disabled=false;$('progress').textContent=''}
+ }
+ async function callback(){
+  const qs=new URLSearchParams(location.search)
+  if(!['code','error','installation_id','setup_action'].some(k=>qs.has(k)))return null
+  history.replaceState(null,'',location.pathname)
+  const pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null')
+  sessionStorage.removeItem(pendingKey)
+  if(!pending||Date.now()-pending.time>lifetime||Date.now()<pending.time)throw expired()
+  if(qs.has('error'))throw err('已取消 GitHub 授权，原来的数据会保留。')
+  if(pending.step==='install'){
+   if(!/^\d+$/.test(qs.get('installation_id')))throw err('请在 GitHub 选择 math-data 并确认安装。')
+   await authorize(pending.config,pending.remember)
+   return {redirect:true}
+  }
+  if(!pending.state||pending.state!==qs.get('state')||!qs.get('code'))throw err('授权校验失败，请在这个页面重新登录。')
+  if(pending.step==='register'){
+   const config=await send('/register',{code:qs.get('code')})
+   installApp(config,pending.remember);return {redirect:true}
+  }
+  if(pending.step!=='login'||!validConfig(pending.config))throw expired()
+  const grant=await send('/exchange',{client:pending.config.client,code:qs.get('code'),verifier:pending.verifier})
+  return {account:asSession(pending.config,grant),remember:pending.remember}
+ }
+ async function readGrant(){
+  const row=await dbOp(db,grantKey)
+  if(!row)return null
+  const raw=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv},row.secret,row.ciphertext))
+  if(raw.startsWith('github_pat_'))return raw
+  const g=JSON.parse(raw)
+  if(!validSession(g))throw expired()
+  g.saved=true
+  return g
+ }
+ async function bearer(key){
+  if(typeof key==='string')return key
+  if(!validSession(key))throw expired()
+  if(!key.until||key.until>Date.now()+90000)return key.access
+  if(!key.refresh)throw expired()
+  const rotate=async()=>{
+   if(key.until>Date.now()+90000)return key.access
+   if(key.saved){
+    const shared=await readGrant()
+    if(shared?.client!==key.client)throw expired()
+    if(shared.until>key.until)Object.assign(key,shared)
+    if(key.until>Date.now()+90000)return key.access
+   }
+   const update=asSession(key,await send('/renew',{client:key.client,refresh:key.refresh}))
+   Object.assign(key,update)
+   if(key.saved&&(await readGrant())?.client===key.client)await store(key)
+   return key.access
+  }
+  if(navigator.locks)return navigator.locks.request('math/github/renew',rotate)
+  if(!renewing)renewing=rotate().finally(()=>{renewing=null})
+  return renewing
  }
  async function request(key,path,{body,raw=false}={}){
   if(!path.startsWith(repo+'/')&&path!==repo&&path!=='/user')throw err('请求路径无效。')
   const url=new URL(api+path)
   if(url.origin!==api||url.pathname+url.search!==path)throw err('请求路径无效。')
-  const headers={Authorization:'Bearer '+key,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'}
+  const headers={Authorization:'Bearer '+await bearer(key),Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'}
   if(body)headers['Content-Type']='application/json'
   let r
   try{r=await fetch(url,{method:body?'PUT':'GET',headers,body:body?JSON.stringify(body):undefined,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(body||raw?85000:22000)})}
@@ -174,14 +295,17 @@ const privateBank=(()=>{
  }
  async function store(key){
   if(!key)return dbOp(db,grantKey,'delete')
+  await dbOp(db,grantKey,'put',await seal(key))
+ }
+ async function seal(key){
   const secret=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   const iv=crypto.getRandomValues(new Uint8Array(12))
-  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv},secret,encode(key))
-  await dbOp(db,grantKey,'put',{secret,iv,ciphertext})
+  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv},secret,encode(typeof key==='string'?key:JSON.stringify(key)))
+  return {secret,iv,ciphertext}
  }
  async function connect(key,remember=null){
   if(syncing||installing||committing||ed)return
-  if(!/^github_pat_[a-zA-Z0-9_]{30,250}$/.test(key)){$('cloudMessage').textContent='请使用 GitHub 细粒度访问令牌。';return}
+  if(typeof key==='string'?!/^github_pat_[a-zA-Z0-9_]{30,250}$/.test(key):!validSession(key)){$('cloudMessage').textContent='请使用 GitHub 细粒度访问令牌。';return}
   const main=document.querySelector('main')
   let push=false,accepted=false
   syncing=true;main.inert=true;installing=true
@@ -213,12 +337,15 @@ const privateBank=(()=>{
      await image(name,media).decode().catch(()=>{throw err('图片无法打开，已保留原有记录。')})
     }else if(!here||remoteKeys.has(name))throw err('个人配图缺失，请恢复备份。')
    })
-   if(remember!==null)await store(remember?key:null)
+   if(remember!==null&&typeof key!=='string')key.saved=remember
+   const nextGrant=remember===true?await seal(key):null
    const sha=item?.sha||null
    await new Promise((resolve,reject)=>{
     const tx=db.transaction('bank','readwrite'),s=tx.objectStore('bank')
     tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error())
     try{
+     if(remember===true)s.put(nextGrant,grantKey)
+     else if(remember===false)s.delete(grantKey)
      s.put(source,'active');s.put(both,'personal');s.put({head:sha,data:remote,pictures:shas},baseKey)
      for(const [name,data] of Object.entries(media))s.put(data,'picture/'+name)
     }catch(e){tx.abort();reject(e)}
@@ -230,7 +357,12 @@ const privateBank=(()=>{
    $('cloudKey').value='';$('linkOptions').open=false
    $('library').close();accepted=true
    if(!push&&remember!==null)toast('已同步 · '+num(source.complete)+' 道真题')
-  }catch(e){issue=display(e);if(bank&&!$('library').open)toast(issue)}
+  }catch(e){issue=display(e)
+   if(typeof key!=='string'&&issue===messages[404]){
+    $('installApp').hidden=false
+    $('installApp').onclick=()=>installApp({client:key.client,slug:key.slug},remember??!!key.saved)
+   }
+   if(bank&&!$('library').open)toast(issue)}
   finally{
    syncing=false;installing=false;main.inert=false;$('library').removeAttribute('aria-busy')
    for(const b of $('library').querySelectorAll('input,button'))b.disabled=false
@@ -243,6 +375,11 @@ const privateBank=(()=>{
  }
  async function boot(){
   $('syncState').onclick=()=>{if(!ed&&!syncing)setup()}
+  if(relay){
+   $('accountActions').hidden=false
+   $('linkOptions').querySelector('summary').textContent='其他连接方式'
+   $('githubSignIn').onclick=begin
+  }
   $('connect').onclick=()=>connect($('cloudKey').value.trim(),$('trust').checked)
   $('cloudKey').onkeydown=e=>{if(e.key==='Enter')$('connect').click()}
   $('library').addEventListener('close',()=>{$('cloudKey').value=''})
@@ -256,15 +393,16 @@ const privateBank=(()=>{
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})
   window.addEventListener('online',()=>{if(auth&&issue&&!syncing&&!ed&&!installing&&!job&&!document.querySelector('dialog[open]'))connect(auth)})
   paint()
-  const grant=await dbOp(db,grantKey)
-  if(!grant)return false
-  if(!$('library').open)setup()
   try{
-   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:grant.iv},grant.secret,grant.ciphertext)
-   await connect(new TextDecoder().decode(plain))
-   if(!auth&&bank&&$('library').open)$('library').close()
+   const back=relay?await callback():null
+   if(back?.redirect)return true
+   const key=back?.account||await readGrant()
+   if(!key)return false
+   if(!$('library').open)setup()
+   await connect(key,back?back.remember:null)
+   if(!back&&!auth&&bank&&$('library').open)$('library').close()
    return !!auth
-  }catch{issue='请重新连接 GitHub 私库。';paint();return false}
+  }catch(e){issue=display(e);if(!$('library').open)setup();paint();return false}
  }
  return {boot,part,paint,dirty,changed,connected:()=>!!auth}
 })()

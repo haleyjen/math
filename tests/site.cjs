@@ -27,11 +27,19 @@ async function checkShell(page){
  assert.equal(new URL(gate).pathname,'/login');
  assert.equal(new URL(gate).searchParams.get('return_to'),'/haleyjen/math-data/archive/refs/heads/main.zip');
  assert.equal(await p.getAttribute('#direct a','href'),'https://github.com/haleyjen/math-data/archive/refs/heads/main.zip');
- assert.match(await p.innerText('#upgradePanel .version .note'),/3\.5\.0/);
+ assert.match(await p.innerText('#upgradePanel .version .note'),/3\.6\.0/);
+ assert.equal(await p.isVisible('#githubSignIn'),!!await p.locator('meta[name=github-exchange]').count());assert.equal(await p.isVisible('#cloudKey'),false);
  console.log('GitHub Pages entry checked');
  await p.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['bad'],'bad.txt'));document.querySelector('#library').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))});
  assert.match(await p.innerText('#progress'),/ZIP/);
  if(!process.env.TEST_SITE){
+ const status=await p.evaluate(async()=>{
+    const relay=document.querySelector('meta[name="github-exchange"]').content;
+    const r=await fetch(relay+'/config',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'});
+    const x=await r.json();return r.ok&&(x.setup===true||!!(x.client&&x.slug))&&Object.keys(x).every(k=>['setup','client','slug'].includes(k));
+ });
+ assert.equal(status,true,'Pages cannot connect to GitHub App authorization');
+ console.log('Live GitHub sign-in endpoint and CORS confirmed');
  const anon=await p.request.get('https://api.github.com/repos/haleyjen/math-data/contents/manifest.json');
  // A rate-limited GitHub API response cannot establish repository privacy.
  // Require a 404 on the actual file URL if the API refuses a runner's request.

@@ -308,7 +308,7 @@ html.windows{font-size:calc(var(--base-size) * .97)}
 }
 #library summary{cursor:pointer;list-style:none}
 #library summary::-webkit-details-marker{display:none}
-#linkOptions summary,#connect{display:block;text-align:center;background:var(--blue);color:white;width:100%;border-radius:.625rem;padding:.8rem;font-weight:550}
+#connect{display:block;text-align:center;background:var(--blue);color:white;width:100%;border-radius:.625rem;padding:.8rem;font-weight:550}
 #linkOptions[open] summary{color:var(--ink);background:transparent;padding:.1rem 0 .65rem;text-align:left}
 #linkOptions[open] summary:after{content:'收起';float:right;color:var(--muted);font-size:.8rem}
 .syncForm{font-size:.84rem}.syncForm a,#localOptions a:not(.gateway){color:#165cc7}
@@ -320,3 +320,11 @@ html.windows{font-size:calc(var(--base-size) * .97)}
 #syncState{font-size:.8rem;color:#577092;padding:.35rem .4rem}
 #syncState:hover{color:#165cc7}
 #library[aria-busy=true] summary{pointer-events:none}
+
+#githubSignIn{width:100%;font-size:1rem;background:#19263d;border:0;color:#fff}
+#githubSignIn:hover{background:#254765}
+#library .remember{display:flex;gap:.45rem;align-items:center;justify-content:center;margin:.85rem auto;font-size:.84rem;color:#455679}
+#linkOptions summary,#localOptions summary{font-size:.85rem;text-align:center;color:#446183;padding:.4rem 0}
+#linkOptions{border-top:1px solid var(--line);padding-top:.6rem}
+#localOptions{margin-top:0}
+#installApp{margin:0 auto .75rem;width:100%}
