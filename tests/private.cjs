@@ -105,7 +105,11 @@ async function testAccount(b){
     if(u==='/settings/apps/new'){
      const manifest=JSON.parse(new URLSearchParams(req.postData()).get('manifest'))
      assert.equal(manifest.public,false);assert.deepEqual(manifest.default_permissions,{contents:'write'})
-     assert.equal(manifest.redirect_url,root)
+     assert.equal(req.method(),'POST');assert.ok(state&&state.length>=32)
+     assert.equal(manifest.url,root);assert.equal(manifest.redirect_url,root)
+     assert.deepEqual(manifest.callback_urls,[root]);assert.equal(manifest.setup_url,root)
+     assert.deepEqual(manifest.hook_attributes,{url:root,active:false})
+     assert.deepEqual(manifest.default_events,[])
      next=root+'?code=testAppRegister&state='+state
     }else if(u==='/apps/'+config.slug+'/installations/new'){
      next=root+'?installation_id=23&setup_action=install'
