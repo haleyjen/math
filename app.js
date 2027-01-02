@@ -752,16 +752,11 @@ function build(pool,request,old){
  return added
 }
 
-const hasLogin=document.documentElement.dataset.auth==='github';
 function setup(){
  $('library').classList.toggle('loaded',!!bank);
- $('greeting').textContent=bank?'管理本机题库':'打开你的题库';
- $('lead').textContent=bank?'当前页面已保存本机题库。登录站的收藏和修改单独保存。':'题库主人可直接登录，自动载入真题。登录站和本页各自保存个人修改。';
- if(!hasLogin)$('gateway').textContent=bank?'前往 GitHub 登录站':'用 GitHub 登录';
- if(hasLogin){
-  $('lead').textContent=bank?'本机已有题库，日常选题无需重复登录。登录可读取最新私库，保留本机收藏和修改。':'授权后自动读取你的私人题库，首次载入需要一些时间。以后在本机直接打开。';
-  $('gateway').textContent=bank?'通过 GitHub 更新题库':'用 GitHub 登录';
- }
+ $('greeting').textContent=bank?'管理本机题库':'打开中考题库';
+ $('lead').textContent=bank?'题库已保存在这个浏览器。更新题库时会保留你的收藏、题单和个人修改。':'第一次使用，登录 GitHub 获取题库，把下载的 ZIP 拖到这里即可。下次打开直接进入选题。';
+ $('gateway').textContent=bank?'从 GitHub 获取新版题库':'登录 GitHub 获取题库';
  $('closeDb').disabled=!bank;$('remove').disabled=$('restore').disabled=$('backup').disabled=!bank;
  $('progress').textContent=bank?'本机索引 '+num(bank.rows.length)+' 题，资料齐全 '+num(bank.complete)+' 题。':'';
  if(!$('library').open)$('library').showModal()
@@ -911,6 +906,16 @@ function wire(){
  catch(e){$('progress').textContent='没有替换原题库。'+e.message}
  finally{dialog.removeAttribute('aria-busy');installing=false;for(let b of dialog.querySelectorAll('button'))b.disabled=false;$('closeDb').disabled=$('restore').disabled=$('remove').disabled=$('backup').disabled=!bank}
  };
+ // Accept a dropped archive anywhere in the page when no question is being edited.
+ document.addEventListener('dragover',e=>{
+  if(!ed&&!installing&&!document.querySelector('dialog[open]')&&Array.from(e.dataTransfer.types).includes('Files'))e.preventDefault()
+ });
+ document.addEventListener('drop',e=>{
+  if(ed||installing||document.querySelector('dialog[open]')||!e.dataTransfer.files.length)return;
+  e.preventDefault();const files=e.dataTransfer.files;
+  if(files.length!==1||!files[0].name.toLowerCase().endsWith('.zip'))return toast('请选择一个题库 ZIP 文件');
+  setup();openLocal(files[0])
+ });
  $('remove').onclick=async()=>{
  if(!bank||!confirm('移除本机缓存的题库？收藏和个人修改会保留。'))return;
  await dbOp(db,'active','delete');for(let i=0;i<=82;i++)await dbOp(db,bank.version+'/'+i,'delete');location.reload()
@@ -934,27 +939,5 @@ function wire(){
  window.onbeforeunload=e=>{if(ed||installing||committing){e.preventDefault();e.returnValue=''}}
 }
 (async()=>{wire();try{db=await openDB();mine=await dbOp(db,'personal')||fresh();let active=await dbOp(db,'active');if(active)activate(active);
- if(hasLogin&&location.hash==='#github-import'){
-  history.replaceState(null,'',location.pathname);
-  setup();await loadFromGitHub()
- }else if(!active)setup()}
+ if(!active)setup()}
 catch(e){$('paper').textContent='无法打开本机存储，请允许浏览器保存网站数据。'+e.message}})()
-
-async function loadFromGitHub(){
- const dlg=$('library');
- installing=true;
- dlg.setAttribute('aria-busy','true');
- $('gateway').hidden=true;
- for(let b of dlg.querySelectorAll('button'))b.disabled=true;
- $('progress').textContent='正在读取私库…';
- try{
-  const current=await install(db,null,(n,m)=>$('progress').textContent='正在载入并检查题目　'+n+' / '+m);
-  activate(current);dlg.close();toast('已载入 '+num(current.rows.length)+' 条索引，资料齐全 '+num(current.complete)+' 道。')
- }catch(e){$('progress').textContent='原有题库已保留。'+e.message}
- finally{
-  installing=false;dlg.removeAttribute('aria-busy');$('gateway').hidden=false;
-  for(let b of dlg.querySelectorAll('button'))b.disabled=false;
-  $('closeDb').disabled=$('restore').disabled=$('backup').disabled=$('remove').disabled=!bank;
-  fetch('/access/finish',{method:'POST',headers:{'X-Exam':'import'},credentials:'same-origin',redirect:'error',cache:'no-store'}).catch(()=>{})
- }
-}
